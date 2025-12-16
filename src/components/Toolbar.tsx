@@ -54,7 +54,6 @@ type ToolbarProps = {
   onZoomIn: () => void;
   onZoomOut: () => void;
   hasSelection: boolean;
-  canvasRef?: React.RefObject<HTMLDivElement | null>;
   interactionMode: InteractionMode;
   onInteractionModeChange: (mode: InteractionMode) => void;
 };
@@ -69,7 +68,6 @@ export function Toolbar({
   onZoomIn,
   onZoomOut,
   hasSelection,
-  canvasRef,
   interactionMode,
   onInteractionModeChange,
 }: ToolbarProps) {
@@ -110,14 +108,9 @@ export function Toolbar({
 
   const handleExportPng = async () => {
     setShowExportMenu(false);
-    const canvasEl = canvasRef?.current || document.querySelector('.react-flow') as HTMLElement;
-    if (!canvasEl) {
-      alert('Canvas not found');
-      return;
-    }
     setIsExporting(true);
     try {
-      await exportCanvasToPng(canvasEl.parentElement || canvasEl, getWorkspaceName());
+      await exportCanvasToPng(getWorkspaceName());
     } catch (err) {
       console.error('Export failed:', err);
       alert('Failed to export to PNG. Please try again.');
@@ -128,14 +121,9 @@ export function Toolbar({
 
   const handleExportSvg = async () => {
     setShowExportMenu(false);
-    const canvasEl = canvasRef?.current || document.querySelector('.react-flow') as HTMLElement;
-    if (!canvasEl) {
-      alert('Canvas not found');
-      return;
-    }
     setIsExporting(true);
     try {
-      await exportCanvasToSvg(canvasEl.parentElement || canvasEl, getWorkspaceName());
+      await exportCanvasToSvg(getWorkspaceName());
     } catch (err) {
       console.error('Export failed:', err);
       alert('Failed to export to SVG. Please try again.');
@@ -146,14 +134,9 @@ export function Toolbar({
 
   const handleCopyToClipboard = async () => {
     setShowExportMenu(false);
-    const canvasEl = canvasRef?.current || document.querySelector('.react-flow') as HTMLElement;
-    if (!canvasEl) {
-      alert('Canvas not found');
-      return;
-    }
     setIsExporting(true);
     try {
-      await exportCanvasToClipboard(canvasEl.parentElement || canvasEl);
+      await exportCanvasToClipboard();
       // Show a brief success message
       alert('Canvas copied to clipboard!');
     } catch (err) {
@@ -166,14 +149,9 @@ export function Toolbar({
 
   const handleExportVisible = async () => {
     setShowExportMenu(false);
-    const canvasEl = canvasRef?.current || document.querySelector('.react-flow') as HTMLElement;
-    if (!canvasEl) {
-      alert('Canvas not found');
-      return;
-    }
     setIsExporting(true);
     try {
-      await exportVisibleAreaToPng(canvasEl.parentElement || canvasEl, `${getWorkspaceName()}-view`);
+      await exportVisibleAreaToPng(`${getWorkspaceName()}-view`);
     } catch (err) {
       console.error('Export failed:', err);
       alert('Failed to export visible area. Please try again.');

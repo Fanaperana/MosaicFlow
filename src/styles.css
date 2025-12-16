@@ -41,11 +41,21 @@ body {
   transition: box-shadow 0.2s, border-color 0.2s;
   min-width: 200px;
   min-height: 100px;
+  width: 100%;
   height: 100%;
 }
 
 .card-node.selected {
   box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.5);
+}
+
+/* Ensure React Flow nodes properly resize - all node content divs should fill container */
+.react-flow__node .note-node,
+.react-flow__node .card-node,
+.react-flow__node .image-node,
+.react-flow__node [class*="-node"] {
+  width: 100% !important;
+  height: 100% !important;
 }
 
 .card-header {
@@ -147,4 +157,51 @@ body {
   background: rgba(255, 255, 255, 0.1);
   padding: 2px 4px;
   border-radius: 4px;
+}
+
+/* Note Node - same structure as card node */
+.note-node {
+  background: #1e1e1e;
+  border-style: solid;
+  border-radius: 8px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.3), 0 2px 4px -1px rgba(0, 0, 0, 0.2);
+  transition: box-shadow 0.2s, border-color 0.2s;
+  min-width: 200px;
+  min-height: 100px;
+  width: 100%;
+  height: 100%;
+}
+
+.note-node.selected {
+  box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.5);
+}
+
+/* Generic node styling for all custom nodes */
+.osint-node,
+.image-node,
+.link-node,
+.person-node,
+.org-node,
+.domain-node,
+.social-node,
+.hash-node,
+.credential-node,
+.code-node,
+.timestamp-node,
+.snapshot-node,
+.map-node,
+.router-node,
+.action-node,
+.link-list-node,
+.group-node {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.3), 0 2px 4px -1px rgba(0, 0, 0, 0.2);
+  transition: box-shadow 0.2s, border-color 0.2s;
+  width: 100%;
+  height: 100%;
 }

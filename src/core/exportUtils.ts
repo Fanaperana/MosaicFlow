@@ -102,65 +102,56 @@ export async function exportWorkspaceToZip(workspacePath: string, workspaceName:
 
 /**
  * Export the canvas to PNG
+ * Uses html-to-image v1.11.11 (later versions have export bugs)
  */
 export async function exportCanvasToPng(
-  canvasElement: HTMLElement,
   filename: string = 'canvas-export'
 ): Promise<void> {
   try {
-    // Get the ReactFlow element - try multiple selectors
-    const reactFlowEl = canvasElement.querySelector('.react-flow') as HTMLElement 
-      || canvasElement.closest('.react-flow') as HTMLElement
-      || canvasElement;
-    
-    if (!reactFlowEl) {
-      throw new Error('ReactFlow container not found');
+    // Get the ReactFlow viewport element (the one that contains the nodes)
+    const viewportEl = document.querySelector('.react-flow__viewport') as HTMLElement;
+    if (!viewportEl) {
+      throw new Error('ReactFlow viewport not found');
     }
 
-    // Clone the element to avoid modifying the original
-    const clone = reactFlowEl.cloneNode(true) as HTMLElement;
-    
-    // Remove controls, minimap, and attribution from clone
-    clone.querySelectorAll('.react-flow__controls, .react-flow__minimap, .react-flow__attribution, .react-flow__panel').forEach(el => el.remove());
-    
-    // Temporarily append clone to document for rendering
-    clone.style.position = 'absolute';
-    clone.style.left = '-9999px';
-    clone.style.top = '-9999px';
-    document.body.appendChild(clone);
-
-    try {
-      // Create a high-quality PNG
-      const dataUrl = await toPng(clone, {
-        backgroundColor: '#09090b', // zinc-950
-        pixelRatio: 2, // 2x resolution for better quality
-        width: reactFlowEl.offsetWidth,
-        height: reactFlowEl.offsetHeight,
-      });
-
-      // Ask user where to save
-      const savePath = await saveDialog({
-        defaultPath: `${filename}.png`,
-        filters: [{
-          name: 'PNG Image',
-          extensions: ['png']
-        }]
-      });
-      
-      if (savePath) {
-        // Convert data URL to binary
-        const base64Data = dataUrl.split(',')[1];
-        const binaryString = atob(base64Data);
-        const bytes = new Uint8Array(binaryString.length);
-        for (let i = 0; i < binaryString.length; i++) {
-          bytes[i] = binaryString.charCodeAt(i);
+    // Create a high-quality PNG using the filter option to exclude controls
+    const dataUrl = await toPng(viewportEl, {
+      backgroundColor: '#09090b', // zinc-950
+      pixelRatio: 2, // 2x resolution for better quality
+      filter: (node) => {
+        // Exclude controls, minimap, attribution, and panels
+        if (node instanceof Element) {
+          const classList = node.classList;
+          if (classList?.contains('react-flow__controls') ||
+              classList?.contains('react-flow__minimap') ||
+              classList?.contains('react-flow__attribution') ||
+              classList?.contains('react-flow__panel')) {
+            return false;
+          }
         }
-        await writeFile(savePath, bytes);
-        console.log('Canvas exported to PNG:', savePath);
+        return true;
+      },
+    });
+
+    // Ask user where to save
+    const savePath = await saveDialog({
+      defaultPath: `${filename}.png`,
+      filters: [{
+        name: 'PNG Image',
+        extensions: ['png']
+      }]
+    });
+    
+    if (savePath) {
+      // Convert data URL to binary
+      const base64Data = dataUrl.split(',')[1];
+      const binaryString = atob(base64Data);
+      const bytes = new Uint8Array(binaryString.length);
+      for (let i = 0; i < binaryString.length; i++) {
+        bytes[i] = binaryString.charCodeAt(i);
       }
-    } finally {
-      // Clean up clone
-      document.body.removeChild(clone);
+      await writeFile(savePath, bytes);
+      console.log('Canvas exported to PNG:', savePath);
     }
   } catch (error) {
     console.error('Failed to export canvas to PNG:', error);
@@ -170,61 +161,51 @@ export async function exportCanvasToPng(
 
 /**
  * Export the canvas to SVG
+ * Uses html-to-image v1.11.11 (later versions have export bugs)
  */
 export async function exportCanvasToSvg(
-  canvasElement: HTMLElement,
   filename: string = 'canvas-export'
 ): Promise<void> {
   try {
-    // Get the ReactFlow element
-    const reactFlowEl = canvasElement.querySelector('.react-flow') as HTMLElement 
-      || canvasElement.closest('.react-flow') as HTMLElement
-      || canvasElement;
-    
-    if (!reactFlowEl) {
-      throw new Error('ReactFlow container not found');
+    // Get the ReactFlow viewport element
+    const viewportEl = document.querySelector('.react-flow__viewport') as HTMLElement;
+    if (!viewportEl) {
+      throw new Error('ReactFlow viewport not found');
     }
 
-    // Clone the element to avoid modifying the original
-    const clone = reactFlowEl.cloneNode(true) as HTMLElement;
-    
-    // Remove controls, minimap, and attribution from clone
-    clone.querySelectorAll('.react-flow__controls, .react-flow__minimap, .react-flow__attribution, .react-flow__panel').forEach(el => el.remove());
-    
-    // Temporarily append clone to document for rendering
-    clone.style.position = 'absolute';
-    clone.style.left = '-9999px';
-    clone.style.top = '-9999px';
-    document.body.appendChild(clone);
+    // Create SVG with filter to exclude controls
+    const svgDataUrl = await toSvg(viewportEl, {
+      backgroundColor: '#09090b', // zinc-950
+      filter: (node) => {
+        if (node instanceof Element) {
+          const classList = node.classList;
+          if (classList?.contains('react-flow__controls') ||
+              classList?.contains('react-flow__minimap') ||
+              classList?.contains('react-flow__attribution') ||
+              classList?.contains('react-flow__panel')) {
+            return false;
+          }
+        }
+        return true;
+      },
+    });
 
-    try {
-      // Create SVG
-      const svgDataUrl = await toSvg(clone, {
-        backgroundColor: '#09090b', // zinc-950
-        width: reactFlowEl.offsetWidth,
-        height: reactFlowEl.offsetHeight,
-      });
-
-      // Ask user where to save
-      const savePath = await saveDialog({
-        defaultPath: `${filename}.svg`,
-        filters: [{
-          name: 'SVG Image',
-          extensions: ['svg']
-        }]
-      });
-      
-      if (savePath) {
-        // Convert data URL to SVG content
-        const base64 = svgDataUrl.split(',')[1];
-        const svgContent = atob(base64);
-        const encoder = new TextEncoder();
-        await writeFile(savePath, encoder.encode(svgContent));
-        console.log('Canvas exported to SVG:', savePath);
-      }
-    } finally {
-      // Clean up clone
-      document.body.removeChild(clone);
+    // Ask user where to save
+    const savePath = await saveDialog({
+      defaultPath: `${filename}.svg`,
+      filters: [{
+        name: 'SVG Image',
+        extensions: ['svg']
+      }]
+    });
+    
+    if (savePath) {
+      // Convert data URL to SVG content
+      const base64 = svgDataUrl.split(',')[1];
+      const svgContent = atob(base64);
+      const encoder = new TextEncoder();
+      await writeFile(savePath, encoder.encode(svgContent));
+      console.log('Canvas exported to SVG:', savePath);
     }
   } catch (error) {
     console.error('Failed to export canvas to SVG:', error);
@@ -235,49 +216,44 @@ export async function exportCanvasToSvg(
 /**
  * Quick export to clipboard as PNG (for easy sharing)
  */
-export async function exportCanvasToClipboard(canvasElement: HTMLElement): Promise<void> {
+export async function exportCanvasToClipboard(): Promise<void> {
   try {
-    const reactFlowEl = canvasElement.querySelector('.react-flow') as HTMLElement 
-      || canvasElement.closest('.react-flow') as HTMLElement
-      || canvasElement;
-
-    if (!reactFlowEl) {
-      throw new Error('ReactFlow container not found');
+    const viewportEl = document.querySelector('.react-flow__viewport') as HTMLElement;
+    if (!viewportEl) {
+      throw new Error('ReactFlow viewport not found');
     }
 
-    // Clone the element
-    const clone = reactFlowEl.cloneNode(true) as HTMLElement;
-    clone.querySelectorAll('.react-flow__controls, .react-flow__minimap, .react-flow__attribution, .react-flow__panel').forEach(el => el.remove());
-    clone.style.position = 'absolute';
-    clone.style.left = '-9999px';
-    clone.style.top = '-9999px';
-    document.body.appendChild(clone);
+    const dataUrl = await toPng(viewportEl, {
+      backgroundColor: '#09090b',
+      pixelRatio: 2,
+      filter: (node) => {
+        if (node instanceof Element) {
+          const classList = node.classList;
+          if (classList?.contains('react-flow__controls') ||
+              classList?.contains('react-flow__minimap') ||
+              classList?.contains('react-flow__attribution') ||
+              classList?.contains('react-flow__panel')) {
+            return false;
+          }
+        }
+        return true;
+      },
+    });
 
-    try {
-      const dataUrl = await toPng(clone, {
-        backgroundColor: '#09090b',
-        pixelRatio: 2,
-        width: reactFlowEl.offsetWidth,
-        height: reactFlowEl.offsetHeight,
-      });
-
-      // Convert to blob and copy to clipboard
-      const base64Data = dataUrl.split(',')[1];
-      const binaryString = atob(base64Data);
-      const bytes = new Uint8Array(binaryString.length);
-      for (let i = 0; i < binaryString.length; i++) {
-        bytes[i] = binaryString.charCodeAt(i);
-      }
-      const blob = new Blob([bytes], { type: 'image/png' });
-      
-      await navigator.clipboard.write([
-        new ClipboardItem({ 'image/png': blob })
-      ]);
-      
-      console.log('Canvas copied to clipboard');
-    } finally {
-      document.body.removeChild(clone);
+    // Convert to blob and copy to clipboard
+    const base64Data = dataUrl.split(',')[1];
+    const binaryString = atob(base64Data);
+    const bytes = new Uint8Array(binaryString.length);
+    for (let i = 0; i < binaryString.length; i++) {
+      bytes[i] = binaryString.charCodeAt(i);
     }
+    const blob = new Blob([bytes], { type: 'image/png' });
+    
+    await navigator.clipboard.write([
+      new ClipboardItem({ 'image/png': blob })
+    ]);
+    
+    console.log('Canvas copied to clipboard');
   } catch (error) {
     console.error('Failed to copy canvas to clipboard:', error);
     throw error;
@@ -288,55 +264,49 @@ export async function exportCanvasToClipboard(canvasElement: HTMLElement): Promi
  * Export visible area only (what's currently in view)
  */
 export async function exportVisibleAreaToPng(
-  canvasElement: HTMLElement,
   filename: string = 'visible-export'
 ): Promise<void> {
   try {
-    // Export the entire react-flow container (includes what's visible)
-    const reactFlowEl = canvasElement.querySelector('.react-flow') as HTMLElement
-      || canvasElement.closest('.react-flow') as HTMLElement
-      || canvasElement;
-    
+    // Get the main react-flow container (visible viewport)
+    const reactFlowEl = document.querySelector('.react-flow') as HTMLElement;
     if (!reactFlowEl) {
       throw new Error('ReactFlow container not found');
     }
 
-    // Clone the element
-    const clone = reactFlowEl.cloneNode(true) as HTMLElement;
-    clone.querySelectorAll('.react-flow__controls, .react-flow__minimap, .react-flow__attribution, .react-flow__panel').forEach(el => el.remove());
-    clone.style.position = 'absolute';
-    clone.style.left = '-9999px';
-    clone.style.top = '-9999px';
-    document.body.appendChild(clone);
-
-    try {
-      const dataUrl = await toPng(clone, {
-        backgroundColor: '#09090b',
-        pixelRatio: 2,
-        width: reactFlowEl.offsetWidth,
-        height: reactFlowEl.offsetHeight,
-      });
-
-      const savePath = await saveDialog({
-        defaultPath: `${filename}.png`,
-        filters: [{
-          name: 'PNG Image',
-          extensions: ['png']
-        }]
-      });
-      
-      if (savePath) {
-        const base64Data = dataUrl.split(',')[1];
-        const binaryString = atob(base64Data);
-        const bytes = new Uint8Array(binaryString.length);
-        for (let i = 0; i < binaryString.length; i++) {
-          bytes[i] = binaryString.charCodeAt(i);
+    const dataUrl = await toPng(reactFlowEl, {
+      backgroundColor: '#09090b',
+      pixelRatio: 2,
+      filter: (node) => {
+        if (node instanceof Element) {
+          const classList = node.classList;
+          if (classList?.contains('react-flow__controls') ||
+              classList?.contains('react-flow__minimap') ||
+              classList?.contains('react-flow__attribution') ||
+              classList?.contains('react-flow__panel')) {
+            return false;
+          }
         }
-        await writeFile(savePath, bytes);
-        console.log('Visible area exported to PNG:', savePath);
+        return true;
+      },
+    });
+
+    const savePath = await saveDialog({
+      defaultPath: `${filename}.png`,
+      filters: [{
+        name: 'PNG Image',
+        extensions: ['png']
+      }]
+    });
+    
+    if (savePath) {
+      const base64Data = dataUrl.split(',')[1];
+      const binaryString = atob(base64Data);
+      const bytes = new Uint8Array(binaryString.length);
+      for (let i = 0; i < binaryString.length; i++) {
+        bytes[i] = binaryString.charCodeAt(i);
       }
-    } finally {
-      document.body.removeChild(clone);
+      await writeFile(savePath, bytes);
+      console.log('Visible area exported to PNG:', savePath);
     }
   } catch (error) {
     console.error('Failed to export visible area:', error);

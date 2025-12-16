@@ -416,7 +416,6 @@ function CanvasContent() {
         onZoomIn={zoomIn}
         onZoomOut={zoomOut}
         hasSelection={!!selectedNode || !!selectedEdge}
-        canvasRef={canvasContainerRef}
         interactionMode={interactionMode}
         onInteractionModeChange={setInteractionMode}
       />
