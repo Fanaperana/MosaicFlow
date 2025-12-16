@@ -17,7 +17,20 @@ import {
   Palette,
   Settings,
   Layers,
-  MoreHorizontal
+  MoreHorizontal,
+  Clock,
+  Code,
+  User,
+  Globe,
+  Hash,
+  Key,
+  Calendar,
+  FileText,
+  AlertTriangle,
+  Shield,
+  AtSign,
+  Plus,
+  X
 } from 'lucide-react';
 import { open } from '@tauri-apps/plugin-dialog';
 import { convertFileSrc } from '@tauri-apps/api/core';
@@ -35,8 +48,76 @@ interface AnyNodeData {
   showHeader?: boolean;
   viewMode?: 'edit' | 'preview' | 'markdown';
   imagePath?: string;
+  // Timestamp node
+  datetime?: string;
+  timezone?: string;
+  format?: 'relative' | 'absolute' | 'both';
+  showYear?: boolean;
+  showMonth?: boolean;
+  showDay?: boolean;
+  showDayOfWeek?: boolean;
+  showHour?: boolean;
+  showMinute?: boolean;
+  showSecond?: boolean;
+  showMillisecond?: boolean;
+  // Code snippet node
+  code?: string;
+  language?: string;
+  showLineNumbers?: boolean;
+  // Link node
+  url?: string;
+  description?: string;
+  // Person node
+  fullName?: string;
+  aliases?: string[];
+  email?: string;
+  phone?: string;
+  socialMedia?: { platform: string; handle: string; url?: string }[];
+  avatarPath?: string;
+  notes?: string;
+  // Domain node
+  domain?: string;
+  registrar?: string;
+  registeredDate?: string;
+  expiryDate?: string;
+  nameservers?: string[];
+  ipAddresses?: string[];
+  sslIssuer?: string;
+  sslExpiry?: string;
+  whoisPrivacy?: boolean;
+  // Hash node
+  hashValue?: string;
+  hashType?: 'md5' | 'sha1' | 'sha256' | 'sha512' | 'ssdeep' | 'unknown';
+  filename?: string;
+  fileSize?: string;
+  malwareFamily?: string;
+  firstSeen?: string;
+  threatLevel?: 'clean' | 'suspicious' | 'malicious' | 'unknown';
+  vtDetections?: string;
+  // Credential node
+  username?: string;
+  passwordHash?: string;
+  source?: string;
+  breachDate?: string;
+  isVerified?: boolean;
   [key: string]: unknown;
 }
+
+// Code languages for syntax highlighting
+const CODE_LANGUAGES = [
+  'plaintext', 'javascript', 'typescript', 'python', 'bash', 'powershell',
+  'json', 'yaml', 'xml', 'html', 'css', 'sql', 'regex', 'markdown',
+  'java', 'c', 'cpp', 'csharp', 'go', 'rust', 'ruby', 'php', 'swift', 'kotlin'
+];
+
+// Hash types
+const HASH_TYPES = ['md5', 'sha1', 'sha256', 'sha512', 'ssdeep', 'unknown'];
+
+// Threat levels
+const THREAT_LEVELS = ['clean', 'suspicious', 'malicious', 'unknown'];
+
+// Common social media platforms
+const SOCIAL_PLATFORMS = ['Twitter/X', 'Facebook', 'Instagram', 'LinkedIn', 'GitHub', 'Telegram', 'Discord', 'Reddit', 'Other'];
 
 type PropertiesDrawerProps = {
   selectedNode: Node | null;
@@ -272,7 +353,12 @@ export function PropertiesDrawer({ selectedNode, selectedEdge, isOpen, onToggle 
 
           {selectedNode && (
             <div className="space-y-4">
-              {/* Title */}
+              {/* Node Type Badge */}
+              <div className="flex items-center gap-2 text-xs text-zinc-500 bg-zinc-800/50 px-2 py-1 rounded">
+                <span className="capitalize">{(selectedNode.data as AnyNodeData).nodeType || 'node'}</span>
+              </div>
+
+              {/* Title - Common to most nodes */}
               <div>
                 <label className="flex items-center gap-2 text-xs font-medium mb-1.5 text-zinc-400 uppercase tracking-wide">
                   <Type size={12} /> Title
@@ -286,7 +372,7 @@ export function PropertiesDrawer({ selectedNode, selectedEdge, isOpen, onToggle 
                 />
               </div>
 
-              {/* Show Header */}
+              {/* Show Header - Common option */}
               <label className="flex items-center gap-2 cursor-pointer p-2 rounded hover:bg-zinc-800 -mx-2">
                 <input 
                   type="checkbox" 
@@ -297,115 +383,597 @@ export function PropertiesDrawer({ selectedNode, selectedEdge, isOpen, onToggle 
                 <span className="text-sm">Show Header</span>
               </label>
 
-              {/* View Mode */}
-              <div>
-                <label className="flex items-center gap-2 text-xs font-medium mb-1.5 text-zinc-400 uppercase tracking-wide">
-                  <Eye size={12} /> View Mode
-                </label>
-                <div className="grid grid-cols-2 gap-1">
-                  <button 
-                    onClick={() => handleViewModeChange('markdown')}
-                    className={clsx(
-                      "p-2 rounded text-xs flex items-center justify-center gap-1",
-                      viewMode === 'markdown' ? 'bg-blue-600' : 'bg-zinc-800 hover:bg-zinc-700'
-                    )}
-                  >
-                    <Edit3 size={12} /> Markdown
-                  </button>
-                  <button 
-                    onClick={() => handleViewModeChange('preview')}
-                    className={clsx(
-                      "p-2 rounded text-xs flex items-center justify-center gap-1",
-                      viewMode === 'preview' ? 'bg-blue-600' : 'bg-zinc-800 hover:bg-zinc-700'
-                    )}
-                  >
-                    <Eye size={12} /> Preview
-                  </button>
-                </div>
-              </div>
+              {/* ==================== TIMESTAMP NODE PROPERTIES ==================== */}
+              {(selectedNode.data as AnyNodeData).nodeType === 'timestamp' && (
+                <div className="space-y-4 pt-2 border-t border-zinc-800">
+                  <label className="flex items-center gap-2 text-xs font-medium text-amber-400 uppercase tracking-wide">
+                    <Clock size={12} /> Timestamp Settings
+                  </label>
 
-              {/* Fill Color */}
-              <div>
-                <label className="flex items-center gap-2 text-xs font-medium mb-1.5 text-zinc-400 uppercase tracking-wide">
-                  <Palette size={12} /> Fill Color
-                </label>
-                <div 
-                  className="w-full h-8 rounded border border-zinc-700 cursor-pointer flex items-center px-2 gap-2"
-                  onClick={() => setActiveColorPicker(activeColorPicker === 'fill' ? null : 'fill')}
-                >
-                  <div className="w-5 h-5 rounded" style={{ backgroundColor: color }} />
-                  <span className="text-xs text-zinc-400">{color}</span>
-                </div>
-                {activeColorPicker === 'fill' && (
-                  <div className="mt-2">
-                    <HexColorPicker color={color} onChange={handleColorChange} className="!w-full" />
+                  {/* Date/Time Picker */}
+                  <div>
+                    <label className="text-xs text-zinc-400 mb-1 block">Date & Time</label>
+                    <input
+                      type="datetime-local"
+                      value={(selectedNode.data as AnyNodeData).datetime?.slice(0, 16) || ''}
+                      onChange={(e) => updateNode({ datetime: new Date(e.target.value).toISOString() })}
+                      className="w-full bg-zinc-800 border border-zinc-700 rounded px-2 py-1.5 text-sm focus:outline-none focus:border-amber-500"
+                    />
                   </div>
-                )}
-              </div>
 
-              {/* Border Color */}
-              <div>
-                <label className="flex items-center gap-2 text-xs font-medium mb-1.5 text-zinc-400 uppercase tracking-wide">
-                  <Square size={12} /> Border Color
-                </label>
-                <div 
-                  className="w-full h-8 rounded border border-zinc-700 cursor-pointer flex items-center px-2 gap-2"
-                  onClick={() => setActiveColorPicker(activeColorPicker === 'border' ? null : 'border')}
-                >
-                  <div className="w-5 h-5 rounded border-2" style={{ borderColor: borderColor, backgroundColor: 'transparent' }} />
-                  <span className="text-xs text-zinc-400">{borderColor}</span>
-                </div>
-                {activeColorPicker === 'border' && (
-                  <div className="mt-2">
-                    <HexColorPicker color={borderColor} onChange={handleBorderColorChange} className="!w-full" />
+                  {/* Timezone */}
+                  <div>
+                    <label className="text-xs text-zinc-400 mb-1 block">Timezone</label>
+                    <select
+                      value={(selectedNode.data as AnyNodeData).timezone || 'local'}
+                      onChange={(e) => updateNode({ timezone: e.target.value })}
+                      className="w-full bg-zinc-800 border border-zinc-700 rounded px-2 py-1.5 text-sm focus:outline-none focus:border-amber-500"
+                    >
+                      <option value="local">Local Time</option>
+                      <option value="UTC">UTC</option>
+                      <option value="America/New_York">Eastern (ET)</option>
+                      <option value="America/Los_Angeles">Pacific (PT)</option>
+                      <option value="Europe/London">London (GMT)</option>
+                      <option value="Europe/Paris">Paris (CET)</option>
+                      <option value="Asia/Tokyo">Tokyo (JST)</option>
+                      <option value="Asia/Shanghai">Shanghai (CST)</option>
+                    </select>
                   </div>
-                )}
-              </div>
 
-              {/* Border Width */}
-              <div>
-                <label className="flex items-center gap-2 text-xs font-medium mb-1.5 text-zinc-400 uppercase tracking-wide">
-                  <Layers size={12} /> Border Width
-                </label>
-                <div className="flex items-center gap-2">
-                  <input
-                    type="range"
-                    min="0"
-                    max="5"
-                    step="0.5"
-                    value={borderWidth}
-                    onChange={(e) => handleBorderWidthChange(parseFloat(e.target.value))}
-                    className="flex-1"
-                  />
-                  <span className="text-xs text-zinc-400 w-8">{borderWidth}px</span>
+                  {/* Display Format */}
+                  <div>
+                    <label className="text-xs text-zinc-400 mb-1 block">Display Format</label>
+                    <div className="grid grid-cols-3 gap-1">
+                      {(['absolute', 'relative', 'both'] as const).map((fmt) => (
+                        <button
+                          key={fmt}
+                          onClick={() => updateNode({ format: fmt })}
+                          className={clsx(
+                            "p-1.5 rounded text-xs capitalize",
+                            (selectedNode.data as AnyNodeData).format === fmt ? 'bg-amber-600' : 'bg-zinc-800 hover:bg-zinc-700'
+                          )}
+                        >
+                          {fmt}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Date Components Visibility */}
+                  <div>
+                    <label className="text-xs text-zinc-400 mb-2 block">Show Components</label>
+                    <div className="grid grid-cols-2 gap-1">
+                      {[
+                        { key: 'showYear', label: 'Year' },
+                        { key: 'showMonth', label: 'Month' },
+                        { key: 'showDay', label: 'Day' },
+                        { key: 'showDayOfWeek', label: 'Day of Week' },
+                        { key: 'showHour', label: 'Hour' },
+                        { key: 'showMinute', label: 'Minute' },
+                        { key: 'showSecond', label: 'Second' },
+                        { key: 'showMillisecond', label: 'Millisecond' },
+                      ].map(({ key, label }) => (
+                        <label key={key} className="flex items-center gap-1.5 text-xs cursor-pointer p-1 rounded hover:bg-zinc-800">
+                          <input
+                            type="checkbox"
+                            checked={(selectedNode.data as AnyNodeData)[key] !== false}
+                            onChange={(e) => updateNode({ [key]: e.target.checked })}
+                            className="rounded bg-zinc-700 border-zinc-600 text-amber-500 focus:ring-amber-500 h-3 w-3"
+                          />
+                          {label}
+                        </label>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Quick Actions */}
+                  <div className="flex gap-2">
+                    <button
+                      onClick={() => updateNode({ datetime: new Date().toISOString() })}
+                      className="flex-1 bg-amber-600 hover:bg-amber-500 text-white px-2 py-1.5 rounded text-xs font-medium"
+                    >
+                      Set to Now
+                    </button>
+                  </div>
                 </div>
-              </div>
+              )}
 
-              {/* Actions */}
-              <div className="pt-2 border-t border-zinc-800">
-                <label className="flex items-center gap-2 text-xs font-medium mb-1.5 text-zinc-400 uppercase tracking-wide">
-                  <MoreHorizontal size={12} /> Actions
-                </label>
-                <div className="grid grid-cols-2 gap-2">
-                  <button 
-                    onClick={addImageToNode}
-                    className="flex items-center justify-center gap-1 bg-zinc-800 hover:bg-zinc-700 p-2 rounded text-xs"
-                  >
-                    <ImageIcon size={12} /> Image
-                  </button>
-                  <button 
-                    onClick={addLinkToNode}
-                    className="flex items-center justify-center gap-1 bg-zinc-800 hover:bg-zinc-700 p-2 rounded text-xs"
-                  >
-                    <Link size={12} /> Link
-                  </button>
+              {/* ==================== CODE SNIPPET NODE PROPERTIES ==================== */}
+              {(selectedNode.data as AnyNodeData).nodeType === 'code' && (
+                <div className="space-y-4 pt-2 border-t border-zinc-800">
+                  <label className="flex items-center gap-2 text-xs font-medium text-emerald-400 uppercase tracking-wide">
+                    <Code size={12} /> Code Settings
+                  </label>
+
+                  {/* Language */}
+                  <div>
+                    <label className="text-xs text-zinc-400 mb-1 block">Language</label>
+                    <select
+                      value={(selectedNode.data as AnyNodeData).language || 'plaintext'}
+                      onChange={(e) => updateNode({ language: e.target.value })}
+                      className="w-full bg-zinc-800 border border-zinc-700 rounded px-2 py-1.5 text-sm focus:outline-none focus:border-emerald-500"
+                    >
+                      {CODE_LANGUAGES.map(lang => (
+                        <option key={lang} value={lang}>{lang}</option>
+                      ))}
+                    </select>
+                  </div>
+
+                  {/* Line Numbers */}
+                  <label className="flex items-center gap-2 cursor-pointer p-2 rounded hover:bg-zinc-800 -mx-2">
+                    <input 
+                      type="checkbox" 
+                      checked={(selectedNode.data as AnyNodeData).showLineNumbers !== false}
+                      onChange={(e) => updateNode({ showLineNumbers: e.target.checked })}
+                      className="rounded bg-zinc-700 border-zinc-600 text-emerald-600 focus:ring-emerald-500"
+                    />
+                    <span className="text-sm">Show Line Numbers</span>
+                  </label>
+
+                  {/* Code Content */}
+                  <div>
+                    <label className="text-xs text-zinc-400 mb-1 block">Code</label>
+                    <textarea
+                      value={(selectedNode.data as AnyNodeData).code || ''}
+                      onChange={(e) => updateNode({ code: e.target.value })}
+                      placeholder="// Enter your code here..."
+                      rows={6}
+                      className="w-full bg-zinc-800 border border-zinc-700 rounded px-2 py-1.5 text-xs font-mono focus:outline-none focus:border-emerald-500 resize-none"
+                    />
+                  </div>
+
+                  {/* Quick Actions */}
+                  <div className="flex gap-2">
+                    <button
+                      onClick={() => navigator.clipboard.writeText((selectedNode.data as AnyNodeData).code || '')}
+                      className="flex-1 bg-zinc-700 hover:bg-zinc-600 text-white px-2 py-1.5 rounded text-xs font-medium"
+                    >
+                      📋 Copy Code
+                    </button>
+                  </div>
                 </div>
-              </div>
+              )}
 
-              {/* Image Node Specific Properties */}
+              {/* ==================== LINK NODE PROPERTIES ==================== */}
+              {(selectedNode.data as AnyNodeData).nodeType === 'link' && (
+                <div className="space-y-4 pt-2 border-t border-zinc-800">
+                  <label className="flex items-center gap-2 text-xs font-medium text-blue-400 uppercase tracking-wide">
+                    <Link size={12} /> Link Settings
+                  </label>
+
+                  {/* URL */}
+                  <div>
+                    <label className="text-xs text-zinc-400 mb-1 block">URL</label>
+                    <input
+                      type="url"
+                      value={(selectedNode.data as AnyNodeData).url || ''}
+                      onChange={(e) => updateNode({ url: e.target.value })}
+                      placeholder="https://example.com"
+                      className="w-full bg-zinc-800 border border-zinc-700 rounded px-2 py-1.5 text-sm focus:outline-none focus:border-blue-500"
+                    />
+                  </div>
+
+                  {/* Description */}
+                  <div>
+                    <label className="text-xs text-zinc-400 mb-1 block">Description</label>
+                    <textarea
+                      value={(selectedNode.data as AnyNodeData).description || ''}
+                      onChange={(e) => updateNode({ description: e.target.value })}
+                      placeholder="Brief description..."
+                      rows={2}
+                      className="w-full bg-zinc-800 border border-zinc-700 rounded px-2 py-1.5 text-sm focus:outline-none focus:border-blue-500 resize-none"
+                    />
+                  </div>
+
+                  {/* Open Link */}
+                  {(selectedNode.data as AnyNodeData).url && (
+                    <button
+                      onClick={() => window.open((selectedNode.data as AnyNodeData).url, '_blank')}
+                      className="w-full bg-blue-600 hover:bg-blue-500 text-white px-2 py-1.5 rounded text-xs font-medium flex items-center justify-center gap-1"
+                    >
+                      <Globe size={12} /> Open Link
+                    </button>
+                  )}
+                </div>
+              )}
+
+              {/* ==================== PERSON NODE PROPERTIES ==================== */}
+              {(selectedNode.data as AnyNodeData).nodeType === 'person' && (
+                <div className="space-y-4 pt-2 border-t border-zinc-800">
+                  <label className="flex items-center gap-2 text-xs font-medium text-green-400 uppercase tracking-wide">
+                    <User size={12} /> Person Details
+                  </label>
+
+                  {/* Full Name */}
+                  <div>
+                    <label className="text-xs text-zinc-400 mb-1 block">Full Name</label>
+                    <input
+                      type="text"
+                      value={(selectedNode.data as AnyNodeData).fullName || ''}
+                      onChange={(e) => updateNode({ fullName: e.target.value })}
+                      placeholder="John Doe"
+                      className="w-full bg-zinc-800 border border-zinc-700 rounded px-2 py-1.5 text-sm focus:outline-none focus:border-green-500"
+                    />
+                  </div>
+
+                  {/* Email */}
+                  <div>
+                    <label className="text-xs text-zinc-400 mb-1 block">Email</label>
+                    <input
+                      type="email"
+                      value={(selectedNode.data as AnyNodeData).email || ''}
+                      onChange={(e) => updateNode({ email: e.target.value })}
+                      placeholder="email@example.com"
+                      className="w-full bg-zinc-800 border border-zinc-700 rounded px-2 py-1.5 text-sm focus:outline-none focus:border-green-500"
+                    />
+                  </div>
+
+                  {/* Phone */}
+                  <div>
+                    <label className="text-xs text-zinc-400 mb-1 block">Phone</label>
+                    <input
+                      type="tel"
+                      value={(selectedNode.data as AnyNodeData).phone || ''}
+                      onChange={(e) => updateNode({ phone: e.target.value })}
+                      placeholder="+1 234 567 8900"
+                      className="w-full bg-zinc-800 border border-zinc-700 rounded px-2 py-1.5 text-sm focus:outline-none focus:border-green-500"
+                    />
+                  </div>
+
+                  {/* Aliases */}
+                  <div>
+                    <label className="text-xs text-zinc-400 mb-1 block">Aliases (comma separated)</label>
+                    <input
+                      type="text"
+                      value={((selectedNode.data as AnyNodeData).aliases || []).join(', ')}
+                      onChange={(e) => updateNode({ aliases: e.target.value.split(',').map(s => s.trim()).filter(Boolean) })}
+                      placeholder="nickname1, nickname2"
+                      className="w-full bg-zinc-800 border border-zinc-700 rounded px-2 py-1.5 text-sm focus:outline-none focus:border-green-500"
+                    />
+                  </div>
+
+                  {/* Notes */}
+                  <div>
+                    <label className="text-xs text-zinc-400 mb-1 block">Notes</label>
+                    <textarea
+                      value={(selectedNode.data as AnyNodeData).notes || ''}
+                      onChange={(e) => updateNode({ notes: e.target.value })}
+                      placeholder="Additional notes..."
+                      rows={3}
+                      className="w-full bg-zinc-800 border border-zinc-700 rounded px-2 py-1.5 text-sm focus:outline-none focus:border-green-500 resize-none"
+                    />
+                  </div>
+                </div>
+              )}
+
+              {/* ==================== DOMAIN NODE PROPERTIES ==================== */}
+              {(selectedNode.data as AnyNodeData).nodeType === 'domain' && (
+                <div className="space-y-4 pt-2 border-t border-zinc-800">
+                  <label className="flex items-center gap-2 text-xs font-medium text-purple-400 uppercase tracking-wide">
+                    <Globe size={12} /> Domain Details
+                  </label>
+
+                  {/* Domain */}
+                  <div>
+                    <label className="text-xs text-zinc-400 mb-1 block">Domain</label>
+                    <input
+                      type="text"
+                      value={(selectedNode.data as AnyNodeData).domain || ''}
+                      onChange={(e) => updateNode({ domain: e.target.value })}
+                      placeholder="example.com"
+                      className="w-full bg-zinc-800 border border-zinc-700 rounded px-2 py-1.5 text-sm focus:outline-none focus:border-purple-500"
+                    />
+                  </div>
+
+                  {/* Registrar */}
+                  <div>
+                    <label className="text-xs text-zinc-400 mb-1 block">Registrar</label>
+                    <input
+                      type="text"
+                      value={(selectedNode.data as AnyNodeData).registrar || ''}
+                      onChange={(e) => updateNode({ registrar: e.target.value })}
+                      placeholder="GoDaddy, Namecheap..."
+                      className="w-full bg-zinc-800 border border-zinc-700 rounded px-2 py-1.5 text-sm focus:outline-none focus:border-purple-500"
+                    />
+                  </div>
+
+                  {/* Registration Date */}
+                  <div>
+                    <label className="text-xs text-zinc-400 mb-1 block">Registered Date</label>
+                    <input
+                      type="date"
+                      value={(selectedNode.data as AnyNodeData).registeredDate || ''}
+                      onChange={(e) => updateNode({ registeredDate: e.target.value })}
+                      className="w-full bg-zinc-800 border border-zinc-700 rounded px-2 py-1.5 text-sm focus:outline-none focus:border-purple-500"
+                    />
+                  </div>
+
+                  {/* Expiry Date */}
+                  <div>
+                    <label className="text-xs text-zinc-400 mb-1 block">Expiry Date</label>
+                    <input
+                      type="date"
+                      value={(selectedNode.data as AnyNodeData).expiryDate || ''}
+                      onChange={(e) => updateNode({ expiryDate: e.target.value })}
+                      className="w-full bg-zinc-800 border border-zinc-700 rounded px-2 py-1.5 text-sm focus:outline-none focus:border-purple-500"
+                    />
+                  </div>
+
+                  {/* IP Addresses */}
+                  <div>
+                    <label className="text-xs text-zinc-400 mb-1 block">IP Addresses (comma separated)</label>
+                    <input
+                      type="text"
+                      value={((selectedNode.data as AnyNodeData).ipAddresses || []).join(', ')}
+                      onChange={(e) => updateNode({ ipAddresses: e.target.value.split(',').map(s => s.trim()).filter(Boolean) })}
+                      placeholder="192.168.1.1, 10.0.0.1"
+                      className="w-full bg-zinc-800 border border-zinc-700 rounded px-2 py-1.5 text-sm focus:outline-none focus:border-purple-500"
+                    />
+                  </div>
+
+                  {/* Nameservers */}
+                  <div>
+                    <label className="text-xs text-zinc-400 mb-1 block">Nameservers (comma separated)</label>
+                    <input
+                      type="text"
+                      value={((selectedNode.data as AnyNodeData).nameservers || []).join(', ')}
+                      onChange={(e) => updateNode({ nameservers: e.target.value.split(',').map(s => s.trim()).filter(Boolean) })}
+                      placeholder="ns1.example.com, ns2.example.com"
+                      className="w-full bg-zinc-800 border border-zinc-700 rounded px-2 py-1.5 text-sm focus:outline-none focus:border-purple-500"
+                    />
+                  </div>
+
+                  {/* WHOIS Privacy */}
+                  <label className="flex items-center gap-2 cursor-pointer p-2 rounded hover:bg-zinc-800 -mx-2">
+                    <input 
+                      type="checkbox" 
+                      checked={(selectedNode.data as AnyNodeData).whoisPrivacy || false}
+                      onChange={(e) => updateNode({ whoisPrivacy: e.target.checked })}
+                      className="rounded bg-zinc-700 border-zinc-600 text-purple-600 focus:ring-purple-500"
+                    />
+                    <span className="text-sm">WHOIS Privacy Enabled</span>
+                  </label>
+
+                  {/* WHOIS Lookup */}
+                  {(selectedNode.data as AnyNodeData).domain && (
+                    <button
+                      onClick={() => window.open(`https://who.is/whois/${(selectedNode.data as AnyNodeData).domain}`, '_blank')}
+                      className="w-full bg-purple-600 hover:bg-purple-500 text-white px-2 py-1.5 rounded text-xs font-medium"
+                    >
+                      🔍 WHOIS Lookup
+                    </button>
+                  )}
+                </div>
+              )}
+
+              {/* ==================== HASH NODE PROPERTIES ==================== */}
+              {(selectedNode.data as AnyNodeData).nodeType === 'hash' && (
+                <div className="space-y-4 pt-2 border-t border-zinc-800">
+                  <label className="flex items-center gap-2 text-xs font-medium text-orange-400 uppercase tracking-wide">
+                    <Hash size={12} /> Hash Details
+                  </label>
+
+                  {/* Hash Value */}
+                  <div>
+                    <label className="text-xs text-zinc-400 mb-1 block">Hash Value</label>
+                    <input
+                      type="text"
+                      value={(selectedNode.data as AnyNodeData).hashValue || ''}
+                      onChange={(e) => updateNode({ hashValue: e.target.value })}
+                      placeholder="Enter hash value..."
+                      className="w-full bg-zinc-800 border border-zinc-700 rounded px-2 py-1.5 text-xs font-mono focus:outline-none focus:border-orange-500"
+                    />
+                  </div>
+
+                  {/* Hash Type */}
+                  <div>
+                    <label className="text-xs text-zinc-400 mb-1 block">Hash Type</label>
+                    <select
+                      value={(selectedNode.data as AnyNodeData).hashType || 'unknown'}
+                      onChange={(e) => updateNode({ hashType: e.target.value as any })}
+                      className="w-full bg-zinc-800 border border-zinc-700 rounded px-2 py-1.5 text-sm focus:outline-none focus:border-orange-500"
+                    >
+                      {HASH_TYPES.map(type => (
+                        <option key={type} value={type}>{type.toUpperCase()}</option>
+                      ))}
+                    </select>
+                  </div>
+
+                  {/* Filename */}
+                  <div>
+                    <label className="text-xs text-zinc-400 mb-1 block">Filename</label>
+                    <input
+                      type="text"
+                      value={(selectedNode.data as AnyNodeData).filename || ''}
+                      onChange={(e) => updateNode({ filename: e.target.value })}
+                      placeholder="malware.exe"
+                      className="w-full bg-zinc-800 border border-zinc-700 rounded px-2 py-1.5 text-sm focus:outline-none focus:border-orange-500"
+                    />
+                  </div>
+
+                  {/* File Size */}
+                  <div>
+                    <label className="text-xs text-zinc-400 mb-1 block">File Size</label>
+                    <input
+                      type="text"
+                      value={(selectedNode.data as AnyNodeData).fileSize || ''}
+                      onChange={(e) => updateNode({ fileSize: e.target.value })}
+                      placeholder="1.5 MB"
+                      className="w-full bg-zinc-800 border border-zinc-700 rounded px-2 py-1.5 text-sm focus:outline-none focus:border-orange-500"
+                    />
+                  </div>
+
+                  {/* Threat Level */}
+                  <div>
+                    <label className="text-xs text-zinc-400 mb-1 block">Threat Level</label>
+                    <div className="grid grid-cols-2 gap-1">
+                      {THREAT_LEVELS.map((level) => (
+                        <button
+                          key={level}
+                          onClick={() => updateNode({ threatLevel: level as any })}
+                          className={clsx(
+                            "p-1.5 rounded text-xs capitalize",
+                            (selectedNode.data as AnyNodeData).threatLevel === level
+                              ? level === 'clean' ? 'bg-green-600' 
+                                : level === 'suspicious' ? 'bg-yellow-600'
+                                : level === 'malicious' ? 'bg-red-600'
+                                : 'bg-gray-600'
+                              : 'bg-zinc-800 hover:bg-zinc-700'
+                          )}
+                        >
+                          {level}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Malware Family */}
+                  <div>
+                    <label className="text-xs text-zinc-400 mb-1 block">Malware Family</label>
+                    <input
+                      type="text"
+                      value={(selectedNode.data as AnyNodeData).malwareFamily || ''}
+                      onChange={(e) => updateNode({ malwareFamily: e.target.value })}
+                      placeholder="Emotet, Trickbot..."
+                      className="w-full bg-zinc-800 border border-zinc-700 rounded px-2 py-1.5 text-sm focus:outline-none focus:border-orange-500"
+                    />
+                  </div>
+
+                  {/* VT Detections */}
+                  <div>
+                    <label className="text-xs text-zinc-400 mb-1 block">VT Detections</label>
+                    <input
+                      type="text"
+                      value={(selectedNode.data as AnyNodeData).vtDetections || ''}
+                      onChange={(e) => updateNode({ vtDetections: e.target.value })}
+                      placeholder="32/72"
+                      className="w-full bg-zinc-800 border border-zinc-700 rounded px-2 py-1.5 text-sm focus:outline-none focus:border-orange-500"
+                    />
+                  </div>
+
+                  {/* VirusTotal Lookup */}
+                  {(selectedNode.data as AnyNodeData).hashValue && (
+                    <button
+                      onClick={() => window.open(`https://www.virustotal.com/gui/search/${(selectedNode.data as AnyNodeData).hashValue}`, '_blank')}
+                      className="w-full bg-orange-600 hover:bg-orange-500 text-white px-2 py-1.5 rounded text-xs font-medium"
+                    >
+                      🔍 Search VirusTotal
+                    </button>
+                  )}
+                </div>
+              )}
+
+              {/* ==================== CREDENTIAL NODE PROPERTIES ==================== */}
+              {(selectedNode.data as AnyNodeData).nodeType === 'credential' && (
+                <div className="space-y-4 pt-2 border-t border-zinc-800">
+                  <label className="flex items-center gap-2 text-xs font-medium text-rose-400 uppercase tracking-wide">
+                    <Key size={12} /> Credential Details
+                  </label>
+
+                  {/* Username */}
+                  <div>
+                    <label className="text-xs text-zinc-400 mb-1 block">Username</label>
+                    <input
+                      type="text"
+                      value={(selectedNode.data as AnyNodeData).username || ''}
+                      onChange={(e) => updateNode({ username: e.target.value })}
+                      placeholder="user@example.com"
+                      className="w-full bg-zinc-800 border border-zinc-700 rounded px-2 py-1.5 text-sm focus:outline-none focus:border-rose-500"
+                    />
+                  </div>
+
+                  {/* Email */}
+                  <div>
+                    <label className="text-xs text-zinc-400 mb-1 block">Email</label>
+                    <input
+                      type="email"
+                      value={(selectedNode.data as AnyNodeData).email || ''}
+                      onChange={(e) => updateNode({ email: e.target.value })}
+                      placeholder="email@example.com"
+                      className="w-full bg-zinc-800 border border-zinc-700 rounded px-2 py-1.5 text-sm focus:outline-none focus:border-rose-500"
+                    />
+                  </div>
+
+                  {/* Password Hash */}
+                  <div>
+                    <label className="text-xs text-zinc-400 mb-1 block">Password Hash</label>
+                    <input
+                      type="text"
+                      value={(selectedNode.data as AnyNodeData).passwordHash || ''}
+                      onChange={(e) => updateNode({ passwordHash: e.target.value })}
+                      placeholder="$2a$10$..."
+                      className="w-full bg-zinc-800 border border-zinc-700 rounded px-2 py-1.5 text-xs font-mono focus:outline-none focus:border-rose-500"
+                    />
+                  </div>
+
+                  {/* Hash Type */}
+                  <div>
+                    <label className="text-xs text-zinc-400 mb-1 block">Hash Type</label>
+                    <select
+                      value={(selectedNode.data as AnyNodeData).hashType || ''}
+                      onChange={(e) => updateNode({ hashType: e.target.value as any })}
+                      className="w-full bg-zinc-800 border border-zinc-700 rounded px-2 py-1.5 text-sm focus:outline-none focus:border-rose-500"
+                    >
+                      <option value="">Unknown</option>
+                      <option value="bcrypt">bcrypt</option>
+                      <option value="md5">MD5</option>
+                      <option value="sha1">SHA-1</option>
+                      <option value="sha256">SHA-256</option>
+                      <option value="ntlm">NTLM</option>
+                      <option value="plaintext">Plaintext</option>
+                    </select>
+                  </div>
+
+                  {/* Source */}
+                  <div>
+                    <label className="text-xs text-zinc-400 mb-1 block">Source / Breach</label>
+                    <input
+                      type="text"
+                      value={(selectedNode.data as AnyNodeData).source || ''}
+                      onChange={(e) => updateNode({ source: e.target.value })}
+                      placeholder="LinkedIn 2012, Adobe..."
+                      className="w-full bg-zinc-800 border border-zinc-700 rounded px-2 py-1.5 text-sm focus:outline-none focus:border-rose-500"
+                    />
+                  </div>
+
+                  {/* Breach Date */}
+                  <div>
+                    <label className="text-xs text-zinc-400 mb-1 block">Breach Date</label>
+                    <input
+                      type="date"
+                      value={(selectedNode.data as AnyNodeData).breachDate || ''}
+                      onChange={(e) => updateNode({ breachDate: e.target.value })}
+                      className="w-full bg-zinc-800 border border-zinc-700 rounded px-2 py-1.5 text-sm focus:outline-none focus:border-rose-500"
+                    />
+                  </div>
+
+                  {/* Verified */}
+                  <label className="flex items-center gap-2 cursor-pointer p-2 rounded hover:bg-zinc-800 -mx-2">
+                    <input 
+                      type="checkbox" 
+                      checked={(selectedNode.data as AnyNodeData).isVerified || false}
+                      onChange={(e) => updateNode({ isVerified: e.target.checked })}
+                      className="rounded bg-zinc-700 border-zinc-600 text-rose-600 focus:ring-rose-500"
+                    />
+                    <span className="text-sm">Verified Credential</span>
+                  </label>
+
+                  {/* HIBP Lookup */}
+                  {(selectedNode.data as AnyNodeData).email && (
+                    <button
+                      onClick={() => window.open(`https://haveibeenpwned.com/account/${(selectedNode.data as AnyNodeData).email}`, '_blank')}
+                      className="w-full bg-rose-600 hover:bg-rose-500 text-white px-2 py-1.5 rounded text-xs font-medium"
+                    >
+                      🔍 Check HIBP
+                    </button>
+                  )}
+                </div>
+              )}
+
+              {/* ==================== IMAGE NODE PROPERTIES ==================== */}
               {(selectedNode.data as AnyNodeData).nodeType === 'image' && (
-                <div className="pt-2 border-t border-zinc-800">
-                  <label className="flex items-center gap-2 text-xs font-medium mb-1.5 text-zinc-400 uppercase tracking-wide">
+                <div className="space-y-4 pt-2 border-t border-zinc-800">
+                  <label className="flex items-center gap-2 text-xs font-medium text-cyan-400 uppercase tracking-wide">
                     <ImageIcon size={12} /> Image Source
                   </label>
                   <div className="space-y-2">
@@ -426,7 +994,7 @@ export function PropertiesDrawer({ selectedNode, selectedEdge, isOpen, onToggle 
                           console.error('Failed to pick image:', err);
                         }
                       }}
-                      className="w-full flex items-center justify-center gap-2 bg-green-600 hover:bg-green-500 p-2 rounded text-xs font-medium"
+                      className="w-full flex items-center justify-center gap-2 bg-cyan-600 hover:bg-cyan-500 p-2 rounded text-xs font-medium"
                     >
                       <ImageIcon size={14} /> Choose Image File
                     </button>
@@ -441,6 +1009,117 @@ export function PropertiesDrawer({ selectedNode, selectedEdge, isOpen, onToggle 
                   </div>
                 </div>
               )}
+
+              {/* ==================== NOTE NODE PROPERTIES ==================== */}
+              {((selectedNode.data as AnyNodeData).nodeType === 'note' || !(selectedNode.data as AnyNodeData).nodeType) && (
+                <>
+                  {/* View Mode */}
+                  <div>
+                    <label className="flex items-center gap-2 text-xs font-medium mb-1.5 text-zinc-400 uppercase tracking-wide">
+                      <Eye size={12} /> View Mode
+                    </label>
+                    <div className="grid grid-cols-2 gap-1">
+                      <button 
+                        onClick={() => handleViewModeChange('markdown')}
+                        className={clsx(
+                          "p-2 rounded text-xs flex items-center justify-center gap-1",
+                          viewMode === 'markdown' ? 'bg-blue-600' : 'bg-zinc-800 hover:bg-zinc-700'
+                        )}
+                      >
+                        <Edit3 size={12} /> Markdown
+                      </button>
+                      <button 
+                        onClick={() => handleViewModeChange('preview')}
+                        className={clsx(
+                          "p-2 rounded text-xs flex items-center justify-center gap-1",
+                          viewMode === 'preview' ? 'bg-blue-600' : 'bg-zinc-800 hover:bg-zinc-700'
+                        )}
+                      >
+                        <Eye size={12} /> Preview
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Actions for Note nodes */}
+                  <div className="pt-2 border-t border-zinc-800">
+                    <label className="flex items-center gap-2 text-xs font-medium mb-1.5 text-zinc-400 uppercase tracking-wide">
+                      <MoreHorizontal size={12} /> Actions
+                    </label>
+                    <div className="grid grid-cols-2 gap-2">
+                      <button 
+                        onClick={addImageToNode}
+                        className="flex items-center justify-center gap-1 bg-zinc-800 hover:bg-zinc-700 p-2 rounded text-xs"
+                      >
+                        <ImageIcon size={12} /> Image
+                      </button>
+                      <button 
+                        onClick={addLinkToNode}
+                        className="flex items-center justify-center gap-1 bg-zinc-800 hover:bg-zinc-700 p-2 rounded text-xs"
+                      >
+                        <Link size={12} /> Link
+                      </button>
+                    </div>
+                  </div>
+                </>
+              )}
+
+              {/* ==================== APPEARANCE (Common to all) ==================== */}
+              <div className="pt-2 border-t border-zinc-800">
+                <label className="flex items-center gap-2 text-xs font-medium mb-2 text-zinc-400 uppercase tracking-wide">
+                  <Palette size={12} /> Appearance
+                </label>
+
+                {/* Fill Color */}
+                <div className="mb-3">
+                  <label className="text-xs text-zinc-500 mb-1 block">Fill Color</label>
+                  <div 
+                    className="w-full h-8 rounded border border-zinc-700 cursor-pointer flex items-center px-2 gap-2"
+                    onClick={() => setActiveColorPicker(activeColorPicker === 'fill' ? null : 'fill')}
+                  >
+                    <div className="w-5 h-5 rounded" style={{ backgroundColor: color }} />
+                    <span className="text-xs text-zinc-400">{color}</span>
+                  </div>
+                  {activeColorPicker === 'fill' && (
+                    <div className="mt-2">
+                      <HexColorPicker color={color} onChange={handleColorChange} className="!w-full" />
+                    </div>
+                  )}
+                </div>
+
+                {/* Border Color */}
+                <div className="mb-3">
+                  <label className="text-xs text-zinc-500 mb-1 block">Border Color</label>
+                  <div 
+                    className="w-full h-8 rounded border border-zinc-700 cursor-pointer flex items-center px-2 gap-2"
+                    onClick={() => setActiveColorPicker(activeColorPicker === 'border' ? null : 'border')}
+                  >
+                    <div className="w-5 h-5 rounded border-2" style={{ borderColor: borderColor, backgroundColor: 'transparent' }} />
+                    <span className="text-xs text-zinc-400">{borderColor}</span>
+                  </div>
+                  {activeColorPicker === 'border' && (
+                    <div className="mt-2">
+                      <HexColorPicker color={borderColor} onChange={handleBorderColorChange} className="!w-full" />
+                    </div>
+                  )}
+                </div>
+
+                {/* Border Width */}
+                <div>
+                  <label className="text-xs text-zinc-500 mb-1 block">Border Width</label>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="range"
+                      min="0"
+                      max="5"
+                      step="0.5"
+                      value={borderWidth}
+                      onChange={(e) => handleBorderWidthChange(parseFloat(e.target.value))}
+                      className="flex-1"
+                    />
+                    <span className="text-xs text-zinc-400 w-8">{borderWidth}px</span>
+                  </div>
+                </div>
+              </div>
             </div>
           )}
 

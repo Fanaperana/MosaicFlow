@@ -13,6 +13,15 @@ interface TimestampNodeData {
   borderWidth?: number;
   borderRadius?: number;
   showHeader?: boolean;
+  // Configurable display options
+  showYear?: boolean;
+  showMonth?: boolean;
+  showDay?: boolean;
+  showDayOfWeek?: boolean;
+  showHour?: boolean;
+  showMinute?: boolean;
+  showSecond?: boolean;
+  showMillisecond?: boolean;
 }
 
 type TimestampNodeProps = NodeProps & {
@@ -50,12 +59,28 @@ export function TimestampNode({ data, selected, id }: TimestampNodeProps) {
   const formatDate = (isoString: string) => {
     try {
       const date = new Date(isoString);
-      return date.toLocaleDateString('en-US', { 
-        weekday: 'short',
-        year: 'numeric', 
-        month: 'short', 
-        day: 'numeric' 
-      });
+      const parts: string[] = [];
+      
+      // Build date string based on configurable options
+      const showYear = data.showYear !== false;
+      const showMonth = data.showMonth !== false;
+      const showDay = data.showDay !== false;
+      const showDayOfWeek = data.showDayOfWeek !== false;
+      
+      if (showDayOfWeek) {
+        parts.push(date.toLocaleDateString('en-US', { weekday: 'short' }));
+      }
+      if (showMonth) {
+        parts.push(date.toLocaleDateString('en-US', { month: 'short' }));
+      }
+      if (showDay) {
+        parts.push(date.getDate().toString());
+      }
+      if (showYear) {
+        parts.push(date.getFullYear().toString());
+      }
+      
+      return parts.join(' ') || 'Date hidden';
     } catch {
       return 'Invalid date';
     }
@@ -64,12 +89,31 @@ export function TimestampNode({ data, selected, id }: TimestampNodeProps) {
   const formatTime = (isoString: string) => {
     try {
       const date = new Date(isoString);
-      return date.toLocaleTimeString('en-US', { 
-        hour: '2-digit', 
-        minute: '2-digit',
-        second: '2-digit',
-        hour12: true 
-      });
+      const parts: string[] = [];
+      
+      const showHour = data.showHour !== false;
+      const showMinute = data.showMinute !== false;
+      const showSecond = data.showSecond !== false;
+      const showMillisecond = data.showMillisecond || false;
+      
+      if (showHour || showMinute || showSecond) {
+        const timeOptions: Intl.DateTimeFormatOptions = {
+          hour12: true,
+        };
+        if (showHour) timeOptions.hour = '2-digit';
+        if (showMinute) timeOptions.minute = '2-digit';
+        if (showSecond) timeOptions.second = '2-digit';
+        
+        let timeStr = date.toLocaleTimeString('en-US', timeOptions);
+        
+        if (showMillisecond) {
+          timeStr += `.${date.getMilliseconds().toString().padStart(3, '0')}`;
+        }
+        
+        return timeStr;
+      }
+      
+      return '';
     } catch {
       return '';
     }

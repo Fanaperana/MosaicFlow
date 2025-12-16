@@ -1,9 +1,10 @@
 import { useState, useEffect } from 'react';
 import { Handle, Position, NodeResizer, NodeProps, useReactFlow } from '@xyflow/react';
+import { Highlight, themes } from 'prism-react-renderer';
 import clsx from 'clsx';
 
 interface CodeSnippetNodeData {
-  nodeType?: 'codesnippet';
+  nodeType?: 'code';
   title?: string;
   code?: string;
   language?: string;
@@ -24,8 +25,37 @@ type CodeSnippetNodeProps = NodeProps & {
 
 const LANGUAGES = [
   'plaintext', 'javascript', 'typescript', 'python', 'bash', 'powershell',
-  'json', 'yaml', 'xml', 'html', 'css', 'sql', 'regex', 'markdown'
+  'json', 'yaml', 'xml', 'html', 'css', 'sql', 'regex', 'markdown',
+  'java', 'c', 'cpp', 'csharp', 'go', 'rust', 'ruby', 'php', 'swift', 'kotlin'
 ];
+
+// Map our language names to Prism language names
+const LANGUAGE_MAP: Record<string, string> = {
+  'plaintext': 'text',
+  'bash': 'bash',
+  'powershell': 'powershell',
+  'javascript': 'javascript',
+  'typescript': 'typescript',
+  'python': 'python',
+  'json': 'json',
+  'yaml': 'yaml',
+  'xml': 'markup',
+  'html': 'markup',
+  'css': 'css',
+  'sql': 'sql',
+  'regex': 'regex',
+  'markdown': 'markdown',
+  'java': 'java',
+  'c': 'c',
+  'cpp': 'cpp',
+  'csharp': 'csharp',
+  'go': 'go',
+  'rust': 'rust',
+  'ruby': 'ruby',
+  'php': 'php',
+  'swift': 'swift',
+  'kotlin': 'kotlin',
+};
 
 export function CodeSnippetNode({ data, selected, id }: CodeSnippetNodeProps) {
   const { setNodes } = useReactFlow();
@@ -70,7 +100,6 @@ export function CodeSnippetNode({ data, selected, id }: CodeSnippetNodeProps) {
     navigator.clipboard.writeText(localCode);
   };
 
-  const lines = localCode.split('\n');
   const headerBg = data.headerColor || '#161b22';
 
   return (
@@ -141,20 +170,33 @@ export function CodeSnippetNode({ data, selected, id }: CodeSnippetNodeProps) {
               autoFocus
             />
           ) : (
-            <pre className="text-xs font-mono p-2 overflow-x-auto">
-              <code>
-                {lines.map((line, i) => (
-                  <div key={i} className="flex">
-                    {showLineNumbers && (
-                      <span className="text-zinc-600 select-none mr-3 w-6 text-right">
-                        {i + 1}
+            <Highlight
+              theme={themes.nightOwl}
+              code={localCode || '// No code yet'}
+              language={LANGUAGE_MAP[language] || 'text'}
+            >
+              {({ className, style, tokens, getLineProps, getTokenProps }) => (
+                <pre 
+                  className={clsx(className, "text-xs font-mono p-2 overflow-x-auto m-0")} 
+                  style={{ ...style, backgroundColor: 'transparent' }}
+                >
+                  {tokens.map((line, i) => (
+                    <div key={i} {...getLineProps({ line })} className="flex">
+                      {showLineNumbers && (
+                        <span className="text-zinc-600 select-none mr-3 w-6 text-right flex-shrink-0">
+                          {i + 1}
+                        </span>
+                      )}
+                      <span className="flex-1">
+                        {line.map((token, key) => (
+                          <span key={key} {...getTokenProps({ token })} />
+                        ))}
                       </span>
-                    )}
-                    <span className="text-zinc-300 whitespace-pre">{line || ' '}</span>
-                  </div>
-                ))}
-              </code>
-            </pre>
+                    </div>
+                  ))}
+                </pre>
+              )}
+            </Highlight>
           )}
         </div>
 
