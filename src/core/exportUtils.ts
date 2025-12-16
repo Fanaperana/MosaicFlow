@@ -1,87 +1,29 @@
 // Export utilities for workspace and canvas export
 
-import JSZip from 'jszip';
 import { toPng, toSvg } from 'html-to-image';
-import { 
-  readTextFile, 
-  readDir, 
-  readFile,
-  writeFile,
-} from '@tauri-apps/plugin-fs';
-import { save as saveDialog } from '@tauri-apps/plugin-dialog';
-import { join } from '@tauri-apps/api/path';
-import { WORKSPACE_STRUCTURE } from './types';
+import { save as saveDialog, open as openDialog } from '@tauri-apps/plugin-dialog';
+import { writeFile } from '@tauri-apps/plugin-fs';
+import { invoke } from '@tauri-apps/api/core';
+
+interface ExportResult {
+  success: boolean;
+  path: string | null;
+  error: string | null;
+  files_count: number;
+  total_size: number;
+}
 
 /**
  * Export the entire workspace to a ZIP file
+ * Uses high-performance Rust implementation
  */
 export async function exportWorkspaceToZip(workspacePath: string, workspaceName: string): Promise<void> {
-  const zip = new JSZip();
-  
   try {
-    // Add workspace.json
-    const metadataPath = await join(workspacePath, WORKSPACE_STRUCTURE.METADATA_FILE);
-    const metadata = await readTextFile(metadataPath);
-    zip.file(WORKSPACE_STRUCTURE.METADATA_FILE, metadata);
-    
-    // Add notes folder
-    const notesFolder = zip.folder(WORKSPACE_STRUCTURE.NOTES_FOLDER);
-    if (notesFolder) {
-      try {
-        const notesPath = await join(workspacePath, WORKSPACE_STRUCTURE.NOTES_FOLDER);
-        const noteFiles = await readDir(notesPath);
-        for (const file of noteFiles) {
-          if (file.name && file.isFile) {
-            const filePath = await join(notesPath, file.name);
-            const content = await readTextFile(filePath);
-            notesFolder.file(file.name, content);
-          }
-        }
-      } catch (e) {
-        console.log('No notes folder or empty:', e);
-      }
+    if (!workspacePath) {
+      throw new Error('No workspace path provided');
     }
-    
-    // Add images folder (binary files)
-    const imagesFolder = zip.folder(WORKSPACE_STRUCTURE.IMAGES_FOLDER);
-    if (imagesFolder) {
-      try {
-        const imagesPath = await join(workspacePath, WORKSPACE_STRUCTURE.IMAGES_FOLDER);
-        const imageFiles = await readDir(imagesPath);
-        for (const file of imageFiles) {
-          if (file.name && file.isFile) {
-            const filePath = await join(imagesPath, file.name);
-            const content = await readFile(filePath);
-            imagesFolder.file(file.name, content);
-          }
-        }
-      } catch (e) {
-        console.log('No images folder or empty:', e);
-      }
-    }
-    
-    // Add properties folder
-    const propsFolder = zip.folder(WORKSPACE_STRUCTURE.PROPERTIES_FOLDER);
-    if (propsFolder) {
-      try {
-        const propsPath = await join(workspacePath, WORKSPACE_STRUCTURE.PROPERTIES_FOLDER);
-        const propFiles = await readDir(propsPath);
-        for (const file of propFiles) {
-          if (file.name && file.isFile) {
-            const filePath = await join(propsPath, file.name);
-            const content = await readTextFile(filePath);
-            propsFolder.file(file.name, content);
-          }
-        }
-      } catch (e) {
-        console.log('No properties folder or empty:', e);
-      }
-    }
-    
-    // Generate the zip
-    const zipContent = await zip.generateAsync({ type: 'uint8array' });
-    
-    // Ask user where to save
+
+    // Ask user where to save first
     const savePath = await saveDialog({
       defaultPath: `${workspaceName}.zip`,
       filters: [{
@@ -90,12 +32,84 @@ export async function exportWorkspaceToZip(workspacePath: string, workspaceName:
       }]
     });
     
-    if (savePath) {
-      await writeFile(savePath, zipContent);
-      console.log('Workspace exported successfully to:', savePath);
+    if (!savePath) {
+      return; // User cancelled
+    }
+
+    // Use Rust for high-performance ZIP creation
+    console.log('Exporting workspace from:', workspacePath, 'to:', savePath);
+    
+    // Direct invoke call to ensure we're hitting the Rust backend correctly
+    const result = await invoke<ExportResult>('export_workspace_zip', { 
+      workspacePath, 
+      outputPath: savePath 
+    });
+    
+    if (result.success) {
+      console.log(`Workspace exported successfully to: ${result.path}`);
+      console.log(`Files: ${result.files_count}, Size: ${(result.total_size / 1024).toFixed(2)} KB`);
+    } else {
+      throw new Error(result.error || 'Export failed');
     }
   } catch (error) {
     console.error('Failed to export workspace:', error);
+    throw error;
+  }
+}
+
+/**
+ * Import a workspace from a ZIP file
+ * Extracts the ZIP to a destination folder
+ */
+export async function importWorkspaceFromZip(): Promise<string | null> {
+  try {
+    // Ask user to select a ZIP file
+    const zipPath = await openDialog({
+      title: 'Select Workspace ZIP to Import',
+      filters: [{
+        name: 'ZIP Archive',
+        extensions: ['zip']
+      }],
+      multiple: false,
+      directory: false,
+    });
+    
+    if (!zipPath || typeof zipPath !== 'string') {
+      return null; // User cancelled
+    }
+
+    // Ask where to extract
+    const destPath = await openDialog({
+      title: 'Select Destination Folder',
+      directory: true,
+      multiple: false,
+    });
+    
+    if (!destPath || typeof destPath !== 'string') {
+      return null; // User cancelled
+    }
+
+    // Extract the ZIP filename without extension to use as folder name
+    const zipFileName = zipPath.split(/[/\\]/).pop()?.replace('.zip', '') || 'imported-workspace';
+    const finalPath = `${destPath}/${zipFileName}`;
+    
+    console.log('Importing workspace from:', zipPath, 'to:', finalPath);
+    
+    // Direct invoke call
+    const result = await invoke<ExportResult>('import_workspace_zip', { 
+      zipPath, 
+      destinationPath: finalPath 
+    });
+    
+    if (result.success) {
+      console.log(`Workspace imported successfully to: ${result.path}`);
+      console.log(`Files: ${result.files_count}, Size: ${(result.total_size / 1024).toFixed(2)} KB`);
+      return finalPath;
+    } else {
+      throw new Error(result.error || 'Import failed');
+    }
+  } catch (error) {
+    console.error('Failed to import workspace:', error);
     throw error;
   }
 }

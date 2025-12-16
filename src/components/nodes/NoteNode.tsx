@@ -1,9 +1,12 @@
-import { useState, useRef, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { Handle, Position, NodeResizer, NodeProps, useReactFlow } from '@xyflow/react';
 import ReactMarkdown from 'react-markdown';
 import { convertFileSrc } from '@tauri-apps/api/core';
 import clsx from 'clsx';
 import { useInteractionMode } from '../../core/InteractionModeContext';
+import { RichMarkdownEditor } from '../editor';
+import { STORAGE_KEYS, DEFAULT_RENDER_STYLES } from '../../config/constants';
+import { getStorageItem } from '../../services/storage';
 
 // Markdown styling options
 export interface MarkdownStyles {
@@ -15,6 +18,9 @@ export interface MarkdownStyles {
   codeBackground?: string;
   lineHeight?: number;
 }
+
+// Custom render styles for HTML elements
+export type RenderStyles = Record<string, Record<string, string>>;
 
 // Node data type used by React Flow
 interface NoteNodeData {
@@ -30,6 +36,7 @@ interface NoteNodeData {
   showHeader?: boolean;
   viewMode?: 'edit' | 'preview';
   markdownStyles?: MarkdownStyles;
+  renderStyles?: RenderStyles;
 }
 
 type NoteNodeProps = NodeProps & {
@@ -37,9 +44,31 @@ type NoteNodeProps = NodeProps & {
   selected?: boolean;
 };
 
+/**
+ * Convert kebab-case CSS property names to camelCase for React style objects
+ */
+function cssToReactStyle(cssStyles: Record<string, string> | undefined): React.CSSProperties {
+  if (!cssStyles) return {};
+  
+  const reactStyle: Record<string, string> = {};
+  for (const [key, value] of Object.entries(cssStyles)) {
+    // Convert kebab-case to camelCase
+    const camelKey = key.replace(/-([a-z])/g, (_, letter) => letter.toUpperCase());
+    reactStyle[camelKey] = value;
+  }
+  return reactStyle as React.CSSProperties;
+}
+
+/**
+ * Get style for a specific HTML tag from renderStyles
+ */
+function getTagStyle(renderStyles: RenderStyles | undefined, tag: string): React.CSSProperties {
+  if (!renderStyles || !renderStyles[tag]) return {};
+  return cssToReactStyle(renderStyles[tag]);
+}
+
 export function NoteNode({ data, selected, id }: NoteNodeProps) {
   const [localContent, setLocalContent] = useState(data.content || '');
-  const textareaRef = useRef<HTMLTextAreaElement>(null);
   const { setNodes } = useReactFlow();
   const { interactionMode } = useInteractionMode();
 
@@ -49,16 +78,20 @@ export function NoteNode({ data, selected, id }: NoteNodeProps) {
   
   // In drag mode, allow dragging from anywhere; otherwise use nodrag on content
   const isDragMode = interactionMode === 'drag';
+  
+  // Get render styles (custom CSS for HTML elements)
+  // Falls back to saved defaults or built-in defaults
+  const renderStyles = useMemo(() => {
+    if (data.renderStyles) {
+      return data.renderStyles;
+    }
+    // Try to get saved default styles, otherwise use built-in defaults
+    return getStorageItem<RenderStyles>(STORAGE_KEYS.defaultRenderStyles, DEFAULT_RENDER_STYLES);
+  }, [data.renderStyles]);
 
   useEffect(() => {
     setLocalContent(data.content || '');
   }, [data.content]);
-
-  useEffect(() => {
-    if (isEditing && textareaRef.current) {
-      textareaRef.current.focus();
-    }
-  }, [isEditing]);
 
   const updateContent = (newContent: string) => {
     setLocalContent(newContent);
@@ -136,20 +169,20 @@ export function NoteNode({ data, selected, id }: NoteNodeProps) {
         <div className={clsx(
           "node-content p-2 flex-1 min-h-0",
           !showHeader && "pt-2",
-          isEditing ? "overflow-hidden" : "overflow-auto scrollbar-thin",
+          "overflow-hidden",
           !isDragMode && "nodrag" // Only apply nodrag when not in drag mode
         )}>
           {isEditing ? (
-            <textarea
-              ref={textareaRef}
-              className="w-full h-full bg-transparent text-zinc-200 text-sm resize-none outline-none font-mono overflow-y-auto overflow-x-hidden scrollbar-thin"
+            <RichMarkdownEditor
               value={localContent}
-              onChange={(e) => updateContent(e.target.value)}
+              onChange={updateContent}
               placeholder="Write markdown here..."
+              className="h-full"
+              autoFocus
             />
           ) : (
             <div 
-              className="prose prose-sm prose-invert max-w-none"
+              className="prose prose-sm prose-invert max-w-none h-full overflow-auto scrollbar-thin"
               onDoubleClick={toggleEditMode}
               style={{
                 fontFamily: data.markdownStyles?.fontFamily || 'inherit',
@@ -166,29 +199,102 @@ export function NoteNode({ data, selected, id }: NoteNodeProps) {
                       target="_blank" 
                       rel="noopener noreferrer" 
                       onClick={(e) => e.stopPropagation()} 
-                      style={{ color: data.markdownStyles?.linkColor || undefined }}
-                      className={!data.markdownStyles?.linkColor ? "text-blue-400 hover:text-blue-300" : "hover:opacity-80"}
+                      style={{ 
+                        color: data.markdownStyles?.linkColor || undefined,
+                        ...getTagStyle(renderStyles, 'a')
+                      }}
+                      className={!data.markdownStyles?.linkColor && !renderStyles?.a ? "text-blue-400 hover:text-blue-300" : "hover:opacity-80"}
                     />
                   ),
                   h1: ({ ...props }) => (
-                    <h1 {...props} style={{ color: data.markdownStyles?.headingColor || undefined }} />
+                    <h1 
+                      {...props} 
+                      style={{ 
+                        color: data.markdownStyles?.headingColor || undefined,
+                        ...getTagStyle(renderStyles, 'h1')
+                      }} 
+                    />
                   ),
                   h2: ({ ...props }) => (
-                    <h2 {...props} style={{ color: data.markdownStyles?.headingColor || undefined }} />
+                    <h2 
+                      {...props} 
+                      style={{ 
+                        color: data.markdownStyles?.headingColor || undefined,
+                        ...getTagStyle(renderStyles, 'h2')
+                      }} 
+                    />
                   ),
                   h3: ({ ...props }) => (
-                    <h3 {...props} style={{ color: data.markdownStyles?.headingColor || undefined }} />
+                    <h3 
+                      {...props} 
+                      style={{ 
+                        color: data.markdownStyles?.headingColor || undefined,
+                        ...getTagStyle(renderStyles, 'h3')
+                      }} 
+                    />
                   ),
                   h4: ({ ...props }) => (
-                    <h4 {...props} style={{ color: data.markdownStyles?.headingColor || undefined }} />
+                    <h4 
+                      {...props} 
+                      style={{ 
+                        color: data.markdownStyles?.headingColor || undefined,
+                        ...getTagStyle(renderStyles, 'h4')
+                      }} 
+                    />
+                  ),
+                  h5: ({ ...props }) => (
+                    <h5 {...props} style={getTagStyle(renderStyles, 'h5')} />
+                  ),
+                  h6: ({ ...props }) => (
+                    <h6 {...props} style={getTagStyle(renderStyles, 'h6')} />
+                  ),
+                  p: ({ ...props }) => (
+                    <p {...props} style={getTagStyle(renderStyles, 'p')} />
+                  ),
+                  strong: ({ ...props }) => (
+                    <strong {...props} style={getTagStyle(renderStyles, 'strong')} />
+                  ),
+                  em: ({ ...props }) => (
+                    <em {...props} style={getTagStyle(renderStyles, 'em')} />
+                  ),
+                  blockquote: ({ ...props }) => (
+                    <blockquote {...props} style={getTagStyle(renderStyles, 'blockquote')} />
+                  ),
+                  ul: ({ ...props }) => (
+                    <ul {...props} style={getTagStyle(renderStyles, 'ul')} />
+                  ),
+                  ol: ({ ...props }) => (
+                    <ol {...props} style={getTagStyle(renderStyles, 'ol')} />
+                  ),
+                  li: ({ ...props }) => (
+                    <li {...props} style={getTagStyle(renderStyles, 'li')} />
+                  ),
+                  hr: ({ ...props }) => (
+                    <hr {...props} style={getTagStyle(renderStyles, 'hr')} />
+                  ),
+                  table: ({ ...props }) => (
+                    <table {...props} style={getTagStyle(renderStyles, 'table')} />
+                  ),
+                  th: ({ ...props }) => (
+                    <th {...props} style={getTagStyle(renderStyles, 'th')} />
+                  ),
+                  td: ({ ...props }) => (
+                    <td {...props} style={getTagStyle(renderStyles, 'td')} />
+                  ),
+                  tr: ({ ...props }) => (
+                    <tr {...props} style={getTagStyle(renderStyles, 'tr')} />
                   ),
                   code: ({ className, children, ...props }) => {
                     const isInline = !className;
+                    const codeStyle = {
+                      backgroundColor: data.markdownStyles?.codeBackground || undefined,
+                      ...getTagStyle(renderStyles, 'code')
+                    };
                     return isInline ? (
                       <code 
                         {...props} 
                         className={className}
-                        style={{ backgroundColor: data.markdownStyles?.codeBackground || undefined }}
+                        style={codeStyle}
                       >
                         {children}
                       </code>
@@ -196,14 +302,20 @@ export function NoteNode({ data, selected, id }: NoteNodeProps) {
                       <code 
                         {...props} 
                         className={className}
-                        style={{ backgroundColor: data.markdownStyles?.codeBackground || undefined }}
+                        style={codeStyle}
                       >
                         {children}
                       </code>
                     );
                   },
                   pre: ({ ...props }) => (
-                    <pre {...props} style={{ backgroundColor: data.markdownStyles?.codeBackground || undefined }} />
+                    <pre 
+                      {...props} 
+                      style={{ 
+                        backgroundColor: data.markdownStyles?.codeBackground || undefined,
+                        ...getTagStyle(renderStyles, 'pre')
+                      }} 
+                    />
                   ),
                   img: ({ src, alt, ...props }) => {
                     // Convert local file paths to asset URLs for Tauri
@@ -218,6 +330,7 @@ export function NoteNode({ data, selected, id }: NoteNodeProps) {
                         src={imageSrc}
                         alt={alt || 'Image'}
                         className="max-w-full h-auto rounded"
+                        style={getTagStyle(renderStyles, 'img')}
                         draggable={false}
                         onError={(e) => {
                           // Fallback for broken images

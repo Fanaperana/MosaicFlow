@@ -136,7 +136,9 @@ export function SocialPostNode({ data, selected, id }: SocialPostNodeProps) {
             </div>
             <div className="flex items-center gap-1">
               {data.isArchived && (
-                <Archive size={10} className="text-green-400" title="Archived" />
+                <span title="Archived">
+                  <Archive size={10} className="text-green-400" />
+                </span>
               )}
               {data.postUrl && (
                 <button 

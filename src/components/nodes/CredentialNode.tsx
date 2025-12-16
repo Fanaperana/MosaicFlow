@@ -85,7 +85,9 @@ export function CredentialNode({ data, selected, id }: CredentialNodeProps) {
               <Key size={12} className="text-rose-400 flex-shrink-0" />
               <span className="text-xs font-medium text-zinc-300">Credential</span>
               {data.isVerified && (
-                <Check size={10} className="text-green-400" title="Verified" />
+                <span title="Verified">
+                  <Check size={10} className="text-green-400" />
+                </span>
               )}
             </div>
             {data.email && (

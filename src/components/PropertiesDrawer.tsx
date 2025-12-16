@@ -28,11 +28,21 @@ import {
   Lock,
   Unlock,
   Move,
-  Maximize2
+  Maximize2,
+  Info,
+  FileCode
 } from 'lucide-react';
 import { open } from '@tauri-apps/plugin-dialog';
 import { convertFileSrc } from '@tauri-apps/api/core';
 import clsx from 'clsx';
+import { JsonEditor } from './editor';
+import { 
+  STORAGE_KEYS, 
+  DEFAULT_RENDER_STYLES, 
+  AVAILABLE_RENDER_TAGS, 
+  AVAILABLE_CSS_PROPERTIES 
+} from '../config/constants';
+import { setStorageItem, getStorageItem } from '../services/storage';
 
 // Generic node data type
 interface AnyNodeData {
@@ -120,6 +130,8 @@ interface AnyNodeData {
     codeBackground?: string;
     lineHeight?: number;
   };
+  // Custom render styles (JSON-based CSS for HTML tags in markdown preview)
+  renderStyles?: Record<string, Record<string, string>>;
   [key: string]: unknown;
 }
 
@@ -178,6 +190,12 @@ export function PropertiesDrawer({ selectedNode, selectedEdge, isOpen, onToggle 
   // Node Settings accordion state
   const [nodeSettingsOpen, setNodeSettingsOpen] = useState(false);
   
+  // Render Styles accordion state
+  const [renderStylesOpen, setRenderStylesOpen] = useState(false);
+  const [renderStylesJson, setRenderStylesJson] = useState('');
+  const [renderStylesError, setRenderStylesError] = useState<string | null>(null);
+  const [showStylesInfo, setShowStylesInfo] = useState(false);
+  
   // Node position and size state (synced with selectedNode)
   const [nodeX, setNodeX] = useState(0);
   const [nodeY, setNodeY] = useState(0);
@@ -214,6 +232,11 @@ export function PropertiesDrawer({ selectedNode, selectedEdge, isOpen, onToggle 
       setMdLinkColor(mdStyles.linkColor || '#60a5fa');
       setMdCodeBackground(mdStyles.codeBackground || '#27272a');
       setMdLineHeight(mdStyles.lineHeight || 1.6);
+      
+      // Sync render styles
+      const existingRenderStyles = data.renderStyles || getStorageItem<Record<string, Record<string, string>>>(STORAGE_KEYS.defaultRenderStyles, DEFAULT_RENDER_STYLES);
+      setRenderStylesJson(JSON.stringify(existingRenderStyles, null, 2));
+      setRenderStylesError(null);
     } else if (!selectedNode) {
       lastNodeIdRef.current = null;
     }
@@ -323,6 +346,40 @@ export function PropertiesDrawer({ selectedNode, selectedEdge, isOpen, onToggle 
   const handleMdLineHeightChange = (lineHeight: number) => {
     setMdLineHeight(lineHeight);
     updateMarkdownStyles({ lineHeight });
+  };
+
+  // Render styles handlers
+  const handleRenderStylesChange = (jsonStr: string) => {
+    setRenderStylesJson(jsonStr);
+    try {
+      const parsed = JSON.parse(jsonStr);
+      // Validate it's an object with valid structure
+      if (typeof parsed === 'object' && parsed !== null) {
+        setRenderStylesError(null);
+        updateNode({ renderStyles: parsed });
+      } else {
+        setRenderStylesError('Must be a valid JSON object');
+      }
+    } catch {
+      setRenderStylesError('Invalid JSON syntax');
+    }
+  };
+
+  const handleSetAsDefaultRenderStyles = () => {
+    try {
+      const parsed = JSON.parse(renderStylesJson);
+      setStorageItem(STORAGE_KEYS.defaultRenderStyles, parsed);
+      alert('Render styles saved as default for future note nodes!');
+    } catch {
+      alert('Cannot save: Invalid JSON');
+    }
+  };
+
+  const handleResetRenderStyles = () => {
+    const defaultStyles = DEFAULT_RENDER_STYLES;
+    setRenderStylesJson(JSON.stringify(defaultStyles, null, 2));
+    setRenderStylesError(null);
+    updateNode({ renderStyles: defaultStyles });
   };
 
   const handleViewModeChange = (mode: 'edit' | 'preview') => {
@@ -1347,6 +1404,98 @@ export function PropertiesDrawer({ selectedNode, selectedEdge, isOpen, onToggle 
                         </div>
                       )}
                     </div>
+                  </div>
+
+                  {/* ==================== RENDER STYLES (Collapsible) ==================== */}
+                  <div className="pt-1.5 border-t border-zinc-800">
+                    <div className="w-full flex items-center justify-between py-1 text-[9px] font-medium text-zinc-500 uppercase tracking-wide">
+                      <span 
+                        className="flex items-center gap-1 cursor-pointer hover:text-zinc-300 flex-1"
+                        onClick={() => setRenderStylesOpen(!renderStylesOpen)}
+                      >
+                        <FileCode size={9} /> Render Styles
+                      </span>
+                      <div className="flex items-center gap-1">
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setShowStylesInfo(!showStylesInfo);
+                          }}
+                          className="p-0.5 rounded hover:bg-zinc-700"
+                          title="Show available tags and properties"
+                        >
+                          <Info size={10} className="text-zinc-400 hover:text-blue-400" />
+                        </button>
+                        <span 
+                          className="cursor-pointer hover:text-zinc-300"
+                          onClick={() => setRenderStylesOpen(!renderStylesOpen)}
+                        >
+                          {renderStylesOpen ? <ChevronUp size={10} /> : <ChevronDown size={10} />}
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* Info Panel */}
+                    {showStylesInfo && (
+                      <div className="mb-2 p-2 bg-zinc-800/80 rounded border border-zinc-700 text-[9px]">
+                        <div className="mb-2">
+                          <span className="font-medium text-zinc-300">Available Tags:</span>
+                          <div className="mt-1 flex flex-wrap gap-1">
+                            {AVAILABLE_RENDER_TAGS.map((tag) => (
+                              <span key={tag} className="px-1 py-0.5 bg-zinc-700 rounded text-zinc-400">{tag}</span>
+                            ))}
+                          </div>
+                        </div>
+                        <div>
+                          <span className="font-medium text-zinc-300">CSS Properties:</span>
+                          <div className="mt-1 flex flex-wrap gap-1 max-h-20 overflow-y-auto">
+                            {AVAILABLE_CSS_PROPERTIES.map((prop) => (
+                              <span key={prop} className="px-1 py-0.5 bg-blue-900/30 rounded text-blue-300">{prop}</span>
+                            ))}
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                    
+                    {renderStylesOpen && (
+                      <div className="space-y-2 pt-1">
+                        <p className="text-[8px] text-zinc-500">
+                          Define CSS styles for HTML tags in markdown preview mode.
+                        </p>
+                        
+                        {/* JSON Editor */}
+                        <JsonEditor
+                          value={renderStylesJson}
+                          onChange={handleRenderStylesChange}
+                          rows={12}
+                          placeholder='{"h1": {"font-size": "1.5em"}}'
+                          hasError={!!renderStylesError}
+                        />
+                        
+                        {renderStylesError && (
+                          <p className="text-[8px] text-red-400">{renderStylesError}</p>
+                        )}
+                        
+                        {/* Actions */}
+                        <div className="flex gap-1">
+                          <button
+                            onClick={handleSetAsDefaultRenderStyles}
+                            disabled={!!renderStylesError}
+                            className="flex-1 text-[9px] px-2 py-1 bg-blue-600 hover:bg-blue-500 disabled:bg-zinc-700 disabled:text-zinc-500 rounded flex items-center justify-center gap-1"
+                            title="Save these styles as default for all new note nodes"
+                          >
+                            Set as Default
+                          </button>
+                          <button
+                            onClick={handleResetRenderStyles}
+                            className="flex-1 text-[9px] px-2 py-1 bg-zinc-700 hover:bg-zinc-600 rounded"
+                            title="Reset to built-in defaults"
+                          >
+                            Reset
+                          </button>
+                        </div>
+                      </div>
+                    )}
                   </div>
                 </>
               )}
