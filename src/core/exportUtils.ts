@@ -103,6 +103,7 @@ export async function exportWorkspaceToZip(workspacePath: string, workspaceName:
 /**
  * Export the canvas to PNG
  * Uses html-to-image v1.11.11 (later versions have export bugs)
+ * Exports at 4x resolution for high-quality zooming
  */
 export async function exportCanvasToPng(
   filename: string = 'canvas-export'
@@ -114,10 +115,11 @@ export async function exportCanvasToPng(
       throw new Error('ReactFlow viewport not found');
     }
 
-    // Create a high-quality PNG using the filter option to exclude controls
+    // Create a high-resolution PNG using the filter option to exclude controls
+    // Using pixelRatio 4 for very high resolution (4K equivalent scaling)
     const dataUrl = await toPng(viewportEl, {
       backgroundColor: '#09090b', // zinc-950
-      pixelRatio: 2, // 2x resolution for better quality
+      pixelRatio: 4, // 4x resolution for high-quality export - allows zooming in without blur
       filter: (node) => {
         // Exclude controls, minimap, attribution, and panels
         if (node instanceof Element) {
@@ -215,6 +217,7 @@ export async function exportCanvasToSvg(
 
 /**
  * Quick export to clipboard as PNG (for easy sharing)
+ * Uses 4x resolution for high-quality output
  */
 export async function exportCanvasToClipboard(): Promise<void> {
   try {
@@ -225,7 +228,7 @@ export async function exportCanvasToClipboard(): Promise<void> {
 
     const dataUrl = await toPng(viewportEl, {
       backgroundColor: '#09090b',
-      pixelRatio: 2,
+      pixelRatio: 4, // 4x resolution for high-quality clipboard export
       filter: (node) => {
         if (node instanceof Element) {
           const classList = node.classList;
@@ -262,6 +265,7 @@ export async function exportCanvasToClipboard(): Promise<void> {
 
 /**
  * Export visible area only (what's currently in view)
+ * Uses 4x resolution for high-quality output
  */
 export async function exportVisibleAreaToPng(
   filename: string = 'visible-export'
@@ -275,7 +279,7 @@ export async function exportVisibleAreaToPng(
 
     const dataUrl = await toPng(reactFlowEl, {
       backgroundColor: '#09090b',
-      pixelRatio: 2,
+      pixelRatio: 4, // 4x resolution for high-quality export
       filter: (node) => {
         if (node instanceof Element) {
           const classList = node.classList;

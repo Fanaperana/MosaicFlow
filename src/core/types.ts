@@ -136,9 +136,36 @@ export interface WorkspaceData {
   edges: Record<string, EdgeProperties>;
 }
 
+// Workspace state - stores UI state like node positions, dimensions, selection, viewport
+// This is saved separately to allow fast state restoration
+export interface WorkspaceState {
+  version: string;
+  lastSaved: string;
+  viewport: {
+    x: number;
+    y: number;
+    zoom: number;
+  };
+  nodes: Record<string, NodeState>;
+  selectedNodeIds: string[];
+  selectedEdgeIds: string[];
+}
+
+// Individual node state (position, dimensions, collapsed state, etc.)
+export interface NodeState {
+  id: string;
+  position: { x: number; y: number };
+  width?: number;
+  height?: number;
+  zIndex?: number;
+  collapsed?: boolean;
+  selected?: boolean;
+}
+
 // File structure constants
 export const WORKSPACE_STRUCTURE = {
   METADATA_FILE: 'workspace.json',
+  STATE_FILE: 'state.json',
   NOTES_FOLDER: 'notes',
   IMAGES_FOLDER: 'images',
   PROPERTIES_FOLDER: 'properties',

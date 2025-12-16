@@ -13,6 +13,8 @@ import { v4 as uuidv4 } from 'uuid';
 import {
   WorkspaceData,
   WorkspaceMetadata,
+  WorkspaceState,
+  NodeState,
   AnyNodeProperties,
   EdgeProperties,
   NoteNodeProperties,
@@ -27,7 +29,9 @@ import {
 export class WorkspaceManager {
   private workspacePath: string | null = null;
   private data: WorkspaceData | null = null;
+  private state: WorkspaceState | null = null;
   private saveTimeout: ReturnType<typeof setTimeout> | null = null;
+  private stateTimeout: ReturnType<typeof setTimeout> | null = null;
   private onChangeCallbacks: Set<(data: WorkspaceData) => void> = new Set();
 
   // Initialize or load a workspace
@@ -96,6 +100,128 @@ export class WorkspaceManager {
     
     const metadataPath = await join(this.workspacePath, WORKSPACE_STRUCTURE.METADATA_FILE);
     await writeTextFile(metadataPath, JSON.stringify(this.data, null, 2));
+  }
+
+  // ==================== STATE MANAGEMENT ====================
+
+  // Load state from state.json (node positions, viewport, etc.)
+  async loadState(): Promise<WorkspaceState | null> {
+    if (!this.workspacePath) return null;
+
+    try {
+      const statePath = await join(this.workspacePath, WORKSPACE_STRUCTURE.STATE_FILE);
+      const stateExists = await exists(statePath);
+      
+      if (stateExists) {
+        const content = await readTextFile(statePath);
+        this.state = JSON.parse(content);
+        return this.state;
+      }
+    } catch (error) {
+      console.warn('Failed to load state:', error);
+    }
+    
+    return null;
+  }
+
+  // Save state to state.json
+  async saveState(stateUpdate: Partial<WorkspaceState>): Promise<void> {
+    if (!this.workspacePath) return;
+
+    const now = new Date().toISOString();
+    
+    // Merge with existing state or create new
+    this.state = {
+      version: '1.0.0',
+      lastSaved: now,
+      viewport: stateUpdate.viewport || this.state?.viewport || { x: 0, y: 0, zoom: 1 },
+      nodes: stateUpdate.nodes || this.state?.nodes || {},
+      selectedNodeIds: stateUpdate.selectedNodeIds || this.state?.selectedNodeIds || [],
+      selectedEdgeIds: stateUpdate.selectedEdgeIds || this.state?.selectedEdgeIds || [],
+    };
+
+    const statePath = await join(this.workspacePath, WORKSPACE_STRUCTURE.STATE_FILE);
+    await writeTextFile(statePath, JSON.stringify(this.state, null, 2));
+  }
+
+  // Debounced state save (for frequent updates like dragging)
+  scheduleStateSave(stateUpdate: Partial<WorkspaceState>): void {
+    if (this.stateTimeout) {
+      clearTimeout(this.stateTimeout);
+    }
+    
+    this.stateTimeout = setTimeout(async () => {
+      await this.saveState(stateUpdate);
+      console.log('Auto-saved workspace state');
+    }, 500); // Save state after 500ms of inactivity
+  }
+
+  // Get current state
+  getState(): WorkspaceState | null {
+    return this.state;
+  }
+
+  // Update node state (position, dimensions, etc.)
+  updateNodeState(nodeId: string, update: Partial<NodeState>): void {
+    if (!this.state) {
+      this.state = {
+        version: '1.0.0',
+        lastSaved: new Date().toISOString(),
+        viewport: { x: 0, y: 0, zoom: 1 },
+        nodes: {},
+        selectedNodeIds: [],
+        selectedEdgeIds: [],
+      };
+    }
+
+    this.state.nodes[nodeId] = {
+      ...this.state.nodes[nodeId],
+      id: nodeId,
+      position: update.position || this.state.nodes[nodeId]?.position || { x: 0, y: 0 },
+      ...update,
+    };
+
+    // Schedule debounced save
+    this.scheduleStateSave({ nodes: this.state.nodes });
+  }
+
+  // Update viewport state
+  updateViewportState(viewport: { x: number; y: number; zoom: number }): void {
+    if (!this.state) {
+      this.state = {
+        version: '1.0.0',
+        lastSaved: new Date().toISOString(),
+        viewport,
+        nodes: {},
+        selectedNodeIds: [],
+        selectedEdgeIds: [],
+      };
+    } else {
+      this.state.viewport = viewport;
+    }
+
+    // Schedule debounced save
+    this.scheduleStateSave({ viewport });
+  }
+
+  // Update selection state
+  updateSelectionState(selectedNodeIds: string[], selectedEdgeIds: string[]): void {
+    if (!this.state) {
+      this.state = {
+        version: '1.0.0',
+        lastSaved: new Date().toISOString(),
+        viewport: { x: 0, y: 0, zoom: 1 },
+        nodes: {},
+        selectedNodeIds,
+        selectedEdgeIds,
+      };
+    } else {
+      this.state.selectedNodeIds = selectedNodeIds;
+      this.state.selectedEdgeIds = selectedEdgeIds;
+    }
+
+    // Schedule debounced save
+    this.scheduleStateSave({ selectedNodeIds, selectedEdgeIds });
   }
 
   // Alias for saveWorkspace

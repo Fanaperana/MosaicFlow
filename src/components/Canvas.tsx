@@ -18,6 +18,9 @@ import {
   ConnectionMode,
   SelectionMode,
   PanOnScrollMode,
+  Viewport,
+  NodeDimensionChange,
+  NodePositionChange,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import { nodeTypes } from './nodes';
@@ -49,6 +52,10 @@ function CanvasContent() {
   const { 
     workspacePath,
     saveWorkspace,
+    loadState,
+    updateNodeState,
+    updateViewportState,
+    updateSelectionState,
   } = useWorkspace();
 
   // For now, use local state - we'll sync with workspace later
@@ -58,11 +65,12 @@ function CanvasContent() {
   const [selectedEdge, setSelectedEdge] = useState<Edge | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(true);
   const [interactionMode, setInteractionMode] = useState<InteractionMode>('select');
+  const [initialStateLoaded, setInitialStateLoaded] = useState(false);
   
   const canvasContainerRef = useRef<HTMLDivElement>(null);
   const connectingNodeId = useRef<string | null>(null);
   const connectingHandleId = useRef<string | null>(null);
-  const { screenToFlowPosition } = useReactFlow();
+  const { screenToFlowPosition, setViewport } = useReactFlow();
 
   // Configure ReactFlow based on interaction mode
   const getInteractionProps = () => {
@@ -108,6 +116,88 @@ function CanvasContent() {
   };
 
   const interactionProps = getInteractionProps();
+
+  // Load saved state when workspace is opened
+  useEffect(() => {
+    const loadSavedState = async () => {
+      if (!workspacePath || initialStateLoaded) return;
+      
+      try {
+        const savedState = await loadState();
+        if (savedState) {
+          console.log('Restoring workspace state:', savedState);
+          
+          // Restore viewport
+          if (savedState.viewport) {
+            setTimeout(() => {
+              setViewport(savedState.viewport, { duration: 0 });
+            }, 100); // Small delay to ensure ReactFlow is ready
+          }
+          
+          // Restore node positions and dimensions
+          if (savedState.nodes && Object.keys(savedState.nodes).length > 0) {
+            setNodes((currentNodes) => 
+              currentNodes.map((node) => {
+                const savedNodeState = savedState.nodes[node.id];
+                if (savedNodeState) {
+                  return {
+                    ...node,
+                    position: savedNodeState.position,
+                    width: savedNodeState.width,
+                    height: savedNodeState.height,
+                    style: {
+                      ...node.style,
+                      width: savedNodeState.width,
+                      height: savedNodeState.height,
+                    },
+                  };
+                }
+                return node;
+              })
+            );
+          }
+        }
+        setInitialStateLoaded(true);
+      } catch (error) {
+        console.error('Failed to load workspace state:', error);
+        setInitialStateLoaded(true);
+      }
+    };
+
+    loadSavedState();
+  }, [workspacePath, loadState, setViewport, setNodes, initialStateLoaded]);
+
+  // Save node state when nodes change position or dimensions
+  const handleNodesChange = useCallback(
+    (changes: (NodePositionChange | NodeDimensionChange | any)[]) => {
+      onNodesChange(changes);
+      
+      // Save position/dimension changes to state
+      for (const change of changes) {
+        if (change.type === 'position' && change.position && !change.dragging) {
+          // Node finished dragging - save position
+          updateNodeState(change.id, { 
+            position: change.position 
+          });
+        } else if (change.type === 'dimensions' && change.dimensions) {
+          // Node resized - save dimensions
+          updateNodeState(change.id, { 
+            width: change.dimensions.width,
+            height: change.dimensions.height 
+          });
+        }
+      }
+    },
+    [onNodesChange, updateNodeState]
+  );
+
+  // Save viewport on move end
+  const onMoveEnd = useCallback(
+    (_event: any, viewport: Viewport) => {
+      updateViewportState(viewport);
+    },
+    [updateViewportState]
+  );
 
   const onConnect = useCallback(
     (params: Connection) => setEdges((eds) => addEdge({ ...params, type: 'default' }, eds)),
@@ -184,7 +274,13 @@ function CanvasContent() {
       setSelectedNode(null);
       setSelectedEdge(null);
     }
-  }, []);
+    
+    // Save selection state
+    updateSelectionState(
+      selectedNodes.map(n => n.id),
+      selectedEdges.map(e => e.id)
+    );
+  }, [updateSelectionState]);
 
   // Keep selected node in sync - use a ref to prevent infinite loops
   const prevNodesRef = useRef<string>('');
@@ -386,14 +482,15 @@ function CanvasContent() {
       <ReactFlow
         nodes={nodes}
         edges={edges}
-        onNodesChange={onNodesChange}
+        onNodesChange={handleNodesChange}
         onEdgesChange={onEdgesChange}
         onConnect={onConnect}
         onConnectStart={onConnectStart}
         onConnectEnd={onConnectEnd}
         onSelectionChange={onSelectionChange}
+        onMoveEnd={onMoveEnd}
         nodeTypes={nodeTypes}
-        fitView
+        fitView={!initialStateLoaded}
         colorMode="dark"
         minZoom={0.01}
         maxZoom={10}

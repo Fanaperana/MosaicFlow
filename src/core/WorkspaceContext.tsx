@@ -5,6 +5,8 @@ import { workspaceManager, WorkspaceManager } from './WorkspaceManager';
 import { open as openDialog } from '@tauri-apps/plugin-dialog';
 import { 
   WorkspaceData, 
+  WorkspaceState,
+  NodeState,
   AnyNodeProperties, 
   EdgeProperties,
   NoteNodeProperties,
@@ -50,6 +52,14 @@ interface WorkspaceContextType {
   // Viewport
   updateViewport: (viewport: { x: number; y: number; zoom: number }) => void;
   getViewport: () => { x: number; y: number; zoom: number } | null;
+  
+  // State persistence (for restoring node positions, viewport, etc.)
+  loadState: () => Promise<WorkspaceState | null>;
+  saveState: (stateUpdate: Partial<WorkspaceState>) => Promise<void>;
+  updateNodeState: (nodeId: string, update: Partial<NodeState>) => void;
+  updateViewportState: (viewport: { x: number; y: number; zoom: number }) => void;
+  updateSelectionState: (selectedNodeIds: string[], selectedEdgeIds: string[]) => void;
+  getState: () => WorkspaceState | null;
   
   // Manager instance (for advanced usage)
   manager: WorkspaceManager;
@@ -233,6 +243,31 @@ export function WorkspaceProvider({ children }: WorkspaceProviderProps) {
     return workspaceManager.getData()?.metadata.viewport || null;
   }, []);
 
+  // State persistence methods
+  const loadState = useCallback(async () => {
+    return workspaceManager.loadState();
+  }, []);
+
+  const saveState = useCallback(async (stateUpdate: Partial<WorkspaceState>) => {
+    return workspaceManager.saveState(stateUpdate);
+  }, []);
+
+  const updateNodeState = useCallback((nodeId: string, update: Partial<NodeState>) => {
+    workspaceManager.updateNodeState(nodeId, update);
+  }, []);
+
+  const updateViewportState = useCallback((viewport: { x: number; y: number; zoom: number }) => {
+    workspaceManager.updateViewportState(viewport);
+  }, []);
+
+  const updateSelectionState = useCallback((selectedNodeIds: string[], selectedEdgeIds: string[]) => {
+    workspaceManager.updateSelectionState(selectedNodeIds, selectedEdgeIds);
+  }, []);
+
+  const getState = useCallback(() => {
+    return workspaceManager.getState();
+  }, []);
+
   const value: WorkspaceContextType = {
     isLoaded,
     isLoading,
@@ -261,6 +296,12 @@ export function WorkspaceProvider({ children }: WorkspaceProviderProps) {
     getAllTags,
     updateViewport,
     getViewport,
+    loadState,
+    saveState,
+    updateNodeState,
+    updateViewportState,
+    updateSelectionState,
+    getState,
     manager: workspaceManager,
   };
 
