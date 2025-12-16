@@ -1,5 +1,7 @@
 import { Handle, Position, NodeResizer, NodeProps, useReactFlow } from '@xyflow/react';
+import { ShieldAlert, FileText, Skull } from 'lucide-react';
 import clsx from 'clsx';
+import { useInteractionMode } from '../../core/InteractionModeContext';
 
 interface HashNodeData {
   nodeType?: 'hash';
@@ -27,6 +29,8 @@ type HashNodeProps = NodeProps & {
 
 export function HashNode({ data, selected, id }: HashNodeProps) {
   const { setNodes } = useReactFlow();
+  const { interactionMode } = useInteractionMode();
+  const isDragMode = interactionMode === 'drag';
 
   const showHeader = data.showHeader ?? true;
   const hashType = data.hashType || 'unknown';
@@ -102,7 +106,7 @@ export function HashNode({ data, selected, id }: HashNodeProps) {
             style={{ backgroundColor: headerBg }}
           >
             <div className="flex items-center gap-1">
-              <span className="text-xs">🔐</span>
+              <ShieldAlert size={12} className="text-orange-400 flex-shrink-0" />
               <select
                 className="text-[10px] bg-zinc-800 text-zinc-300 px-1 rounded border border-zinc-700 outline-none uppercase nodrag"
                 value={hashType}
@@ -142,7 +146,7 @@ export function HashNode({ data, selected, id }: HashNodeProps) {
           </div>
         )}
         
-        <div className="node-content nodrag p-2 space-y-1">
+        <div className={clsx("node-content p-2 space-y-1", !isDragMode && "nodrag")}>
           {/* Hash Value */}
           <input
             type="text"
@@ -172,15 +176,15 @@ export function HashNode({ data, selected, id }: HashNodeProps) {
           {/* File info */}
           {(data.filename || data.fileSize) && (
             <div className="text-[10px] text-zinc-400 pt-1 border-t border-zinc-700">
-              {data.filename && <div className="truncate">📄 {data.filename}</div>}
+              {data.filename && <div className="flex items-center gap-0.5 truncate"><FileText size={10} /> {data.filename}</div>}
               {data.fileSize && <span>Size: {data.fileSize}</span>}
             </div>
           )}
 
           {/* Malware family */}
           {data.malwareFamily && (
-            <div className="text-[10px] text-red-400">
-              ☠️ {data.malwareFamily}
+            <div className="flex items-center gap-0.5 text-[10px] text-red-400">
+              <Skull size={10} /> {data.malwareFamily}
             </div>
           )}
         </div>

@@ -13,6 +13,9 @@ import {
   ImageNodeProperties 
 } from './types';
 
+// localStorage key for persisting last workspace path
+const LAST_WORKSPACE_KEY = 'mosaicflow-last-workspace-path';
+
 interface WorkspaceContextType {
   // State
   isLoaded: boolean;
@@ -26,6 +29,8 @@ interface WorkspaceContextType {
   // Workspace operations
   createWorkspace: (name: string) => Promise<void>;
   openWorkspace: () => Promise<void>;
+  openWorkspaceFromPath: (path: string) => Promise<void>;
+  tryRestoreLastSession: () => Promise<boolean>;
   saveWorkspace: () => Promise<void>;
   closeWorkspace: () => Promise<void>;
   
@@ -114,6 +119,9 @@ export function WorkspaceProvider({ children }: WorkspaceProviderProps) {
       setNodes(Object.values(data.nodes));
       setEdges(Object.values(data.edges));
       setIsLoaded(true);
+      
+      // Save to localStorage for session persistence
+      localStorage.setItem(LAST_WORKSPACE_KEY, path);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to create workspace');
     } finally {
@@ -142,12 +150,55 @@ export function WorkspaceProvider({ children }: WorkspaceProviderProps) {
       setNodes(Object.values(data.nodes));
       setEdges(Object.values(data.edges));
       setIsLoaded(true);
+      
+      // Save to localStorage for session persistence
+      localStorage.setItem(LAST_WORKSPACE_KEY, selectedPath);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to open workspace');
     } finally {
       setIsLoading(false);
     }
   }, []);
+
+  // Open workspace from a specific path (for session restore)
+  const openWorkspaceFromPath = useCallback(async (path: string) => {
+    setIsLoading(true);
+    setError(null);
+    try {
+      const data = await workspaceManager.initWorkspace(path);
+      setWorkspacePath(path);
+      setWorkspaceName(data.metadata.name);
+      setNodes(Object.values(data.nodes));
+      setEdges(Object.values(data.edges));
+      setIsLoaded(true);
+      
+      // Update localStorage in case path was updated
+      localStorage.setItem(LAST_WORKSPACE_KEY, path);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to open workspace');
+      // Clear the invalid path from localStorage
+      localStorage.removeItem(LAST_WORKSPACE_KEY);
+    } finally {
+      setIsLoading(false);
+    }
+  }, []);
+
+  // Try to restore the last session from localStorage
+  const tryRestoreLastSession = useCallback(async (): Promise<boolean> => {
+    const lastPath = localStorage.getItem(LAST_WORKSPACE_KEY);
+    if (!lastPath) {
+      return false;
+    }
+    
+    try {
+      await openWorkspaceFromPath(lastPath);
+      return true;
+    } catch {
+      // Failed to restore, clear the stored path
+      localStorage.removeItem(LAST_WORKSPACE_KEY);
+      return false;
+    }
+  }, [openWorkspaceFromPath]);
 
   const saveWorkspace = useCallback(async () => {
     try {
@@ -278,6 +329,8 @@ export function WorkspaceProvider({ children }: WorkspaceProviderProps) {
     edges,
     createWorkspace,
     openWorkspace,
+    openWorkspaceFromPath,
+    tryRestoreLastSession,
     saveWorkspace,
     closeWorkspace,
     createNoteNode,

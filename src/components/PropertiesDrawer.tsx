@@ -4,6 +4,8 @@ import { HexColorPicker } from 'react-colorful';
 import { 
   ChevronLeft, 
   ChevronRight, 
+  ChevronDown,
+  ChevronUp,
   Image as ImageIcon, 
   Link, 
   Trash2,
@@ -12,7 +14,6 @@ import {
   Activity,
   Eye,
   Edit3,
-  Square,
   Type,
   Palette,
   Settings,
@@ -24,13 +25,10 @@ import {
   Globe,
   Hash,
   Key,
-  Calendar,
-  FileText,
-  AlertTriangle,
-  Shield,
-  AtSign,
-  Plus,
-  X
+  Lock,
+  Unlock,
+  Move,
+  Maximize2
 } from 'lucide-react';
 import { open } from '@tauri-apps/plugin-dialog';
 import { convertFileSrc } from '@tauri-apps/api/core';
@@ -43,15 +41,27 @@ interface AnyNodeData {
   content?: string;
   color?: string;
   backgroundColor?: string;
+  backgroundOpacity?: number; // 0-100
+  foregroundColor?: string;
   borderColor?: string;
   borderWidth?: number;
   showHeader?: boolean;
-  viewMode?: 'edit' | 'preview' | 'markdown';
+  viewMode?: 'edit' | 'preview';
   imagePath?: string;
+  // Text styling
+  fontFamily?: string;
+  fontWeight?: 'normal' | 'bold';
+  fontStyle?: 'normal' | 'italic';
+  // Node lock settings
+  positionLocked?: boolean;
+  sizeLocked?: boolean;
   // Timestamp node
   datetime?: string;
   timezone?: string;
   format?: 'relative' | 'absolute' | 'both';
+  displayMode?: 'single' | 'multi';
+  fontSize?: number;
+  showRelativeTime?: boolean;
   showYear?: boolean;
   showMonth?: boolean;
   showDay?: boolean;
@@ -100,6 +110,16 @@ interface AnyNodeData {
   source?: string;
   breachDate?: string;
   isVerified?: boolean;
+  // Markdown styles
+  markdownStyles?: {
+    fontFamily?: string;
+    fontSize?: number;
+    headingColor?: string;
+    textColor?: string;
+    linkColor?: string;
+    codeBackground?: string;
+    lineHeight?: number;
+  };
   [key: string]: unknown;
 }
 
@@ -116,8 +136,15 @@ const HASH_TYPES = ['md5', 'sha1', 'sha256', 'sha512', 'ssdeep', 'unknown'];
 // Threat levels
 const THREAT_LEVELS = ['clean', 'suspicious', 'malicious', 'unknown'];
 
-// Common social media platforms
-const SOCIAL_PLATFORMS = ['Twitter/X', 'Facebook', 'Instagram', 'LinkedIn', 'GitHub', 'Telegram', 'Discord', 'Reddit', 'Other'];
+// Font family options for markdown styling
+const FONT_FAMILIES = [
+  { value: 'inherit', label: 'Default' },
+  { value: 'ui-sans-serif, system-ui, sans-serif', label: 'System Sans' },
+  { value: 'ui-serif, Georgia, serif', label: 'Serif' },
+  { value: 'ui-monospace, monospace', label: 'Monospace' },
+  { value: 'Georgia, serif', label: 'Georgia' },
+  { value: 'Inter, sans-serif', label: 'Inter' },
+];
 
 type PropertiesDrawerProps = {
   selectedNode: Node | null;
@@ -131,12 +158,31 @@ export function PropertiesDrawer({ selectedNode, selectedEdge, isOpen, onToggle 
   
   // Node state
   const [color, setColor] = useState('#1e1e1e');
+  const [foregroundColor, setForegroundColor] = useState('#f59e0b');
   const [borderColor, setBorderColor] = useState('#333333');
   const [borderWidth, setBorderWidth] = useState(1);
   const [showHeader, setShowHeader] = useState(true);
   const [title, setTitle] = useState('');
-  const [viewMode, setViewMode] = useState<'edit' | 'preview' | 'markdown'>('preview');
-  const [activeColorPicker, setActiveColorPicker] = useState<'fill' | 'border' | 'stroke' | null>(null);
+  const [viewMode, setViewMode] = useState<'edit' | 'preview'>('preview');
+  const [activeColorPicker, setActiveColorPicker] = useState<'fill' | 'foreground' | 'border' | 'stroke' | 'headingColor' | 'textColor' | 'linkColor' | 'codeBackground' | null>(null);
+  
+  // Markdown styles state
+  const [mdFontFamily, setMdFontFamily] = useState('inherit');
+  const [mdFontSize, setMdFontSize] = useState(14);
+  const [mdHeadingColor, setMdHeadingColor] = useState('#ffffff');
+  const [mdTextColor, setMdTextColor] = useState('#d4d4d4');
+  const [mdLinkColor, setMdLinkColor] = useState('#60a5fa');
+  const [mdCodeBackground, setMdCodeBackground] = useState('#27272a');
+  const [mdLineHeight, setMdLineHeight] = useState(1.6);
+  
+  // Node Settings accordion state
+  const [nodeSettingsOpen, setNodeSettingsOpen] = useState(false);
+  
+  // Node position and size state (synced with selectedNode)
+  const [nodeX, setNodeX] = useState(0);
+  const [nodeY, setNodeY] = useState(0);
+  const [nodeWidth, setNodeWidth] = useState(200);
+  const [nodeHeight, setNodeHeight] = useState(100);
   
   // Edge state
   const [strokeColor, setStrokeColor] = useState('#555555');
@@ -152,15 +198,36 @@ export function PropertiesDrawer({ selectedNode, selectedEdge, isOpen, onToggle 
       lastNodeIdRef.current = selectedNode.id;
       const data = selectedNode.data as AnyNodeData;
       setColor(data.color || data.backgroundColor || '#1e1e1e');
+      setForegroundColor(data.foregroundColor || '#f59e0b');
       setBorderColor(data.borderColor || '#333333');
       setBorderWidth(data.borderWidth ?? 1);
       setShowHeader(data.showHeader ?? true);
       setTitle(data.title || '');
       setViewMode(data.viewMode || 'preview');
+      
+      // Sync markdown styles
+      const mdStyles = data.markdownStyles || {};
+      setMdFontFamily(mdStyles.fontFamily || 'inherit');
+      setMdFontSize(mdStyles.fontSize || 14);
+      setMdHeadingColor(mdStyles.headingColor || '#ffffff');
+      setMdTextColor(mdStyles.textColor || '#d4d4d4');
+      setMdLinkColor(mdStyles.linkColor || '#60a5fa');
+      setMdCodeBackground(mdStyles.codeBackground || '#27272a');
+      setMdLineHeight(mdStyles.lineHeight || 1.6);
     } else if (!selectedNode) {
       lastNodeIdRef.current = null;
     }
   }, [selectedNode?.id]);
+
+  // Sync position and size whenever selectedNode updates (including position/size changes)
+  useEffect(() => {
+    if (selectedNode) {
+      setNodeX(Math.round(selectedNode.position.x));
+      setNodeY(Math.round(selectedNode.position.y));
+      setNodeWidth(Math.round(selectedNode.measured?.width || selectedNode.width || 200));
+      setNodeHeight(Math.round(selectedNode.measured?.height || selectedNode.height || 100));
+    }
+  }, [selectedNode?.position.x, selectedNode?.position.y, selectedNode?.measured?.width, selectedNode?.measured?.height, selectedNode?.width, selectedNode?.height]);
 
   useEffect(() => {
     if (selectedEdge && selectedEdge.id !== lastEdgeIdRef.current) {
@@ -189,6 +256,11 @@ export function PropertiesDrawer({ selectedNode, selectedEdge, isOpen, onToggle 
     updateNode({ color: newColor, backgroundColor: newColor });
   };
 
+  const handleForegroundColorChange = (newColor: string) => {
+    setForegroundColor(newColor);
+    updateNode({ foregroundColor: newColor });
+  };
+
   const handleBorderColorChange = (newColor: string) => {
     setBorderColor(newColor);
     updateNode({ borderColor: newColor });
@@ -209,7 +281,51 @@ export function PropertiesDrawer({ selectedNode, selectedEdge, isOpen, onToggle 
     updateNode({ title: newTitle });
   };
 
-  const handleViewModeChange = (mode: 'markdown' | 'preview') => {
+  // Markdown styles update helper
+  const updateMarkdownStyles = (styleUpdate: Record<string, unknown>) => {
+    const currentData = selectedNode?.data as AnyNodeData;
+    const currentStyles = currentData?.markdownStyles || {};
+    updateNode({ 
+      markdownStyles: { ...currentStyles, ...styleUpdate } 
+    });
+  };
+
+  const handleMdFontFamilyChange = (fontFamily: string) => {
+    setMdFontFamily(fontFamily);
+    updateMarkdownStyles({ fontFamily });
+  };
+
+  const handleMdFontSizeChange = (fontSize: number) => {
+    setMdFontSize(fontSize);
+    updateMarkdownStyles({ fontSize });
+  };
+
+  const handleMdHeadingColorChange = (headingColor: string) => {
+    setMdHeadingColor(headingColor);
+    updateMarkdownStyles({ headingColor });
+  };
+
+  const handleMdTextColorChange = (textColor: string) => {
+    setMdTextColor(textColor);
+    updateMarkdownStyles({ textColor });
+  };
+
+  const handleMdLinkColorChange = (linkColor: string) => {
+    setMdLinkColor(linkColor);
+    updateMarkdownStyles({ linkColor });
+  };
+
+  const handleMdCodeBackgroundChange = (codeBackground: string) => {
+    setMdCodeBackground(codeBackground);
+    updateMarkdownStyles({ codeBackground });
+  };
+
+  const handleMdLineHeightChange = (lineHeight: number) => {
+    setMdLineHeight(lineHeight);
+    updateMarkdownStyles({ lineHeight });
+  };
+
+  const handleViewModeChange = (mode: 'edit' | 'preview') => {
     setViewMode(mode);
     updateNode({ viewMode: mode });
   };
@@ -318,76 +434,80 @@ export function PropertiesDrawer({ selectedNode, selectedEdge, isOpen, onToggle 
   return (
     <div 
       className={clsx(
-        "absolute top-0 right-0 h-full bg-zinc-900 border-l border-zinc-800 shadow-2xl z-50 transition-all duration-300 flex",
-        isOpen ? "w-72" : "w-10"
+        "absolute top-0 right-0 h-full bg-zinc-900 border-l border-zinc-800 shadow-2xl z-50 transition-all duration-300",
+        isOpen ? "w-72" : "w-0 border-l-0"
       )}
     >
-      {/* Toggle Button */}
+      {/* Toggle Button - positioned outside when collapsed */}
       <button 
         onClick={onToggle}
-        className="absolute -left-3 top-1/2 -translate-y-1/2 bg-zinc-800 border border-zinc-700 rounded-full p-1 hover:bg-zinc-700 z-10"
+        className={clsx(
+          "absolute top-1/2 -translate-y-1/2 bg-zinc-800 border border-zinc-700 rounded-full p-1.5 hover:bg-zinc-700 z-10 transition-all",
+          isOpen ? "-left-3" : "-left-8"
+        )}
+        title={isOpen ? "Collapse panel (⌘/Ctrl + P)" : "Expand panel (⌘/Ctrl + P)"}
       >
         {isOpen ? <ChevronRight size={14} /> : <ChevronLeft size={14} />}
       </button>
 
       {isOpen && (
-        <div className="flex-1 overflow-y-auto p-4 text-zinc-200">
-          <div className="flex items-center justify-between mb-4 pb-2 border-b border-zinc-800">
-            <h3 className="font-semibold text-sm uppercase tracking-wider text-zinc-400">
+        <div className="h-full overflow-y-auto overflow-x-hidden p-2 text-zinc-200 scrollbar-thin">
+          <div className="flex items-center justify-between mb-2 pb-1.5 border-b border-zinc-800">
+            <h3 className="font-medium text-[10px] uppercase tracking-wider text-zinc-500">
               {selectedNode ? 'Node' : selectedEdge ? 'Edge' : 'Properties'}
             </h3>
             {(selectedNode || selectedEdge) && (
               <button 
                 onClick={deleteSelected}
-                className="text-red-400 hover:text-red-300 p-1 rounded hover:bg-zinc-800"
-                title="Delete"
+                className="text-red-400 hover:text-red-300 p-0.5 rounded hover:bg-zinc-800"
+                title="Delete selected element"
               >
-                <Trash2 size={16} />
+                <Trash2 size={12} />
               </button>
             )}
           </div>
 
           {!selectedNode && !selectedEdge && (
-            <p className="text-zinc-500 text-sm">Select a node or edge to edit its properties.</p>
+            <p className="text-zinc-500 text-xs">Select a node or edge to edit its properties.</p>
           )}
 
           {selectedNode && (
-            <div className="space-y-4">
+            <div className="space-y-2">
               {/* Node Type Badge */}
-              <div className="flex items-center gap-2 text-xs text-zinc-500 bg-zinc-800/50 px-2 py-1 rounded">
+              <div className="inline-flex items-center gap-1 text-[9px] text-zinc-500 bg-zinc-800/50 px-1.5 py-0.5 rounded">
                 <span className="capitalize">{(selectedNode.data as AnyNodeData).nodeType || 'node'}</span>
               </div>
 
               {/* Title - Common to most nodes */}
               <div>
-                <label className="flex items-center gap-2 text-xs font-medium mb-1.5 text-zinc-400 uppercase tracking-wide">
-                  <Type size={12} /> Title
+                <label className="flex items-center gap-1 text-[9px] font-medium mb-0.5 text-zinc-500 uppercase tracking-wide">
+                  <Type size={9} /> Title
                 </label>
                 <input
                   type="text"
                   value={title}
                   onChange={(e) => handleTitleChange(e.target.value)}
                   placeholder="Node title..."
-                  className="w-full bg-zinc-800 border border-zinc-700 rounded px-2 py-1.5 text-sm focus:outline-none focus:border-blue-500"
+                  className="w-full bg-zinc-800 border border-zinc-700 rounded px-1.5 py-0.5 text-[11px] focus:outline-none focus:border-blue-500"
                 />
               </div>
 
               {/* Show Header - Common option */}
-              <label className="flex items-center gap-2 cursor-pointer p-2 rounded hover:bg-zinc-800 -mx-2">
+              <label className="flex items-center gap-1.5 cursor-pointer py-0.5 px-1.5 rounded hover:bg-zinc-800 -mx-1.5">
                 <input 
                   type="checkbox" 
                   checked={showHeader}
                   onChange={(e) => handleShowHeaderChange(e.target.checked)}
-                  className="rounded bg-zinc-700 border-zinc-600 text-blue-600 focus:ring-blue-500"
+                  className="rounded bg-zinc-700 border-zinc-600 text-blue-600 focus:ring-blue-500 h-2.5 w-2.5"
                 />
-                <span className="text-sm">Show Header</span>
+                <span className="text-[10px]">Show Header</span>
               </label>
 
               {/* ==================== TIMESTAMP NODE PROPERTIES ==================== */}
               {(selectedNode.data as AnyNodeData).nodeType === 'timestamp' && (
-                <div className="space-y-4 pt-2 border-t border-zinc-800">
-                  <label className="flex items-center gap-2 text-xs font-medium text-amber-400 uppercase tracking-wide">
-                    <Clock size={12} /> Timestamp Settings
+                <div className="space-y-3 pt-2 border-t border-zinc-800">
+                  <label className="flex items-center gap-1.5 text-[10px] font-medium text-amber-400 uppercase tracking-wide">
+                    <Clock size={10} /> Timestamp Settings
                   </label>
 
                   {/* Date/Time Picker */}
@@ -438,6 +558,56 @@ export function PropertiesDrawer({ selectedNode, selectedEdge, isOpen, onToggle 
                       ))}
                     </div>
                   </div>
+
+                  {/* Display Mode (Single/Multi line) */}
+                  <div>
+                    <label className="text-xs text-zinc-400 mb-1 block">Layout</label>
+                    <div className="grid grid-cols-2 gap-1">
+                      {(['single', 'multi'] as const).map((mode) => (
+                        <button
+                          key={mode}
+                          onClick={() => updateNode({ displayMode: mode })}
+                          className={clsx(
+                            "p-1.5 rounded text-xs",
+                            (selectedNode.data as AnyNodeData).displayMode === mode || 
+                            (mode === 'multi' && !(selectedNode.data as AnyNodeData).displayMode) 
+                              ? 'bg-amber-600' 
+                              : 'bg-zinc-800 hover:bg-zinc-700'
+                          )}
+                        >
+                          {mode === 'single' ? 'Single Line' : 'Multi Line'}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Font Size */}
+                  <div>
+                    <label className="text-xs text-zinc-400 mb-1 block">Font Size</label>
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="range"
+                        min="10"
+                        max="24"
+                        step="1"
+                        value={(selectedNode.data as AnyNodeData).fontSize ?? 14}
+                        onChange={(e) => updateNode({ fontSize: parseInt(e.target.value) })}
+                        className="flex-1"
+                      />
+                      <span className="text-xs text-zinc-400 w-8">{(selectedNode.data as AnyNodeData).fontSize ?? 14}px</span>
+                    </div>
+                  </div>
+
+                  {/* Show Relative Time */}
+                  <label className="flex items-center gap-2 cursor-pointer p-2 rounded hover:bg-zinc-800 -mx-2">
+                    <input 
+                      type="checkbox" 
+                      checked={(selectedNode.data as AnyNodeData).showRelativeTime ?? false}
+                      onChange={(e) => updateNode({ showRelativeTime: e.target.checked })}
+                      className="rounded bg-zinc-700 border-zinc-600 text-amber-600 focus:ring-amber-500"
+                    />
+                    <span className="text-sm">Show Relative Time</span>
+                  </label>
 
                   {/* Date Components Visibility */}
                   <div>
@@ -1015,69 +1185,187 @@ export function PropertiesDrawer({ selectedNode, selectedEdge, isOpen, onToggle 
                 <>
                   {/* View Mode */}
                   <div>
-                    <label className="flex items-center gap-2 text-xs font-medium mb-1.5 text-zinc-400 uppercase tracking-wide">
-                      <Eye size={12} /> View Mode
+                    <label className="flex items-center gap-1 text-[9px] font-medium mb-1 text-zinc-500 uppercase tracking-wide">
+                      <Eye size={9} /> View Mode
                     </label>
-                    <div className="grid grid-cols-2 gap-1">
+                    <div className="grid grid-cols-2 gap-0.5">
                       <button 
-                        onClick={() => handleViewModeChange('markdown')}
+                        onClick={() => handleViewModeChange('edit')}
                         className={clsx(
-                          "p-2 rounded text-xs flex items-center justify-center gap-1",
-                          viewMode === 'markdown' ? 'bg-blue-600' : 'bg-zinc-800 hover:bg-zinc-700'
+                          "p-1 rounded text-[10px] flex items-center justify-center gap-0.5",
+                          viewMode === 'edit' ? 'bg-blue-600' : 'bg-zinc-800 hover:bg-zinc-700'
                         )}
                       >
-                        <Edit3 size={12} /> Markdown
+                        <Edit3 size={10} /> Edit
                       </button>
                       <button 
                         onClick={() => handleViewModeChange('preview')}
                         className={clsx(
-                          "p-2 rounded text-xs flex items-center justify-center gap-1",
+                          "p-1 rounded text-[10px] flex items-center justify-center gap-0.5",
                           viewMode === 'preview' ? 'bg-blue-600' : 'bg-zinc-800 hover:bg-zinc-700'
                         )}
                       >
-                        <Eye size={12} /> Preview
+                        <Eye size={10} /> View
                       </button>
                     </div>
                   </div>
 
                   {/* Actions for Note nodes */}
-                  <div className="pt-2 border-t border-zinc-800">
-                    <label className="flex items-center gap-2 text-xs font-medium mb-1.5 text-zinc-400 uppercase tracking-wide">
-                      <MoreHorizontal size={12} /> Actions
+                  <div className="pt-1.5 border-t border-zinc-800">
+                    <label className="flex items-center gap-1 text-[9px] font-medium mb-1 text-zinc-500 uppercase tracking-wide">
+                      <MoreHorizontal size={9} /> Actions
                     </label>
-                    <div className="grid grid-cols-2 gap-2">
+                    <div className="grid grid-cols-2 gap-1">
                       <button 
                         onClick={addImageToNode}
-                        className="flex items-center justify-center gap-1 bg-zinc-800 hover:bg-zinc-700 p-2 rounded text-xs"
+                        className="flex items-center justify-center gap-0.5 bg-zinc-800 hover:bg-zinc-700 p-1 rounded text-[10px]"
                       >
-                        <ImageIcon size={12} /> Image
+                        <ImageIcon size={10} /> Image
                       </button>
                       <button 
                         onClick={addLinkToNode}
-                        className="flex items-center justify-center gap-1 bg-zinc-800 hover:bg-zinc-700 p-2 rounded text-xs"
+                        className="flex items-center justify-center gap-0.5 bg-zinc-800 hover:bg-zinc-700 p-1 rounded text-[10px]"
                       >
-                        <Link size={12} /> Link
+                        <Link size={10} /> Link
                       </button>
+                    </div>
+                  </div>
+
+                  {/* Markdown Styling */}
+                  <div className="pt-1.5 border-t border-zinc-800">
+                    <label className="flex items-center gap-1 text-[9px] font-medium mb-1 text-zinc-500 uppercase tracking-wide">
+                      <Type size={9} /> Markdown Style
+                    </label>
+                    
+                    {/* Font Family */}
+                    <div className="mb-2">
+                      <label className="text-[9px] text-zinc-500 mb-0.5 block">Font</label>
+                      <select
+                        value={mdFontFamily}
+                        onChange={(e) => handleMdFontFamilyChange(e.target.value)}
+                        className="w-full bg-zinc-800 border border-zinc-700 rounded px-1.5 py-1 text-[10px] text-zinc-200"
+                      >
+                        {FONT_FAMILIES.map((font) => (
+                          <option key={font.value} value={font.value}>
+                            {font.label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    {/* Font Size & Line Height */}
+                    <div className="grid grid-cols-2 gap-1.5 mb-2">
+                      <div>
+                        <label className="text-[9px] text-zinc-500 mb-0.5 block">Size</label>
+                        <input
+                          type="number"
+                          min={8}
+                          max={24}
+                          value={mdFontSize}
+                          onChange={(e) => handleMdFontSizeChange(Number(e.target.value))}
+                          className="w-full bg-zinc-800 border border-zinc-700 rounded px-1.5 py-1 text-[10px] text-zinc-200"
+                        />
+                      </div>
+                      <div>
+                        <label className="text-[9px] text-zinc-500 mb-0.5 block">Line H.</label>
+                        <input
+                          type="number"
+                          min={1}
+                          max={3}
+                          step={0.1}
+                          value={mdLineHeight}
+                          onChange={(e) => handleMdLineHeightChange(Number(e.target.value))}
+                          className="w-full bg-zinc-800 border border-zinc-700 rounded px-1.5 py-1 text-[10px] text-zinc-200"
+                        />
+                      </div>
+                    </div>
+
+                    {/* Text Color */}
+                    <div className="mb-2">
+                      <label className="text-[9px] text-zinc-500 mb-0.5 block">Text Color</label>
+                      <div 
+                        className="w-full h-6 rounded border border-zinc-700 cursor-pointer flex items-center px-1.5 gap-1.5"
+                        onClick={() => setActiveColorPicker(activeColorPicker === 'textColor' ? null : 'textColor')}
+                      >
+                        <div className="w-4 h-4 rounded" style={{ backgroundColor: mdTextColor }} />
+                        <span className="text-[10px] text-zinc-400">{mdTextColor}</span>
+                      </div>
+                      {activeColorPicker === 'textColor' && (
+                        <div className="mt-2">
+                          <HexColorPicker color={mdTextColor} onChange={handleMdTextColorChange} className="!w-full" />
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Heading Color */}
+                    <div className="mb-2">
+                      <label className="text-[9px] text-zinc-500 mb-0.5 block">Heading Color</label>
+                      <div 
+                        className="w-full h-6 rounded border border-zinc-700 cursor-pointer flex items-center px-1.5 gap-1.5"
+                        onClick={() => setActiveColorPicker(activeColorPicker === 'headingColor' ? null : 'headingColor')}
+                      >
+                        <div className="w-4 h-4 rounded" style={{ backgroundColor: mdHeadingColor }} />
+                        <span className="text-[10px] text-zinc-400">{mdHeadingColor}</span>
+                      </div>
+                      {activeColorPicker === 'headingColor' && (
+                        <div className="mt-2">
+                          <HexColorPicker color={mdHeadingColor} onChange={handleMdHeadingColorChange} className="!w-full" />
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Link Color */}
+                    <div className="mb-2">
+                      <label className="text-[9px] text-zinc-500 mb-0.5 block">Link Color</label>
+                      <div 
+                        className="w-full h-6 rounded border border-zinc-700 cursor-pointer flex items-center px-1.5 gap-1.5"
+                        onClick={() => setActiveColorPicker(activeColorPicker === 'linkColor' ? null : 'linkColor')}
+                      >
+                        <div className="w-4 h-4 rounded" style={{ backgroundColor: mdLinkColor }} />
+                        <span className="text-[10px] text-zinc-400">{mdLinkColor}</span>
+                      </div>
+                      {activeColorPicker === 'linkColor' && (
+                        <div className="mt-2">
+                          <HexColorPicker color={mdLinkColor} onChange={handleMdLinkColorChange} className="!w-full" />
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Code Background */}
+                    <div className="mb-2">
+                      <label className="text-[9px] text-zinc-500 mb-0.5 block">Code Background</label>
+                      <div 
+                        className="w-full h-6 rounded border border-zinc-700 cursor-pointer flex items-center px-1.5 gap-1.5"
+                        onClick={() => setActiveColorPicker(activeColorPicker === 'codeBackground' ? null : 'codeBackground')}
+                      >
+                        <div className="w-4 h-4 rounded" style={{ backgroundColor: mdCodeBackground }} />
+                        <span className="text-[10px] text-zinc-400">{mdCodeBackground}</span>
+                      </div>
+                      {activeColorPicker === 'codeBackground' && (
+                        <div className="mt-2">
+                          <HexColorPicker color={mdCodeBackground} onChange={handleMdCodeBackgroundChange} className="!w-full" />
+                        </div>
+                      )}
                     </div>
                   </div>
                 </>
               )}
 
               {/* ==================== APPEARANCE (Common to all) ==================== */}
-              <div className="pt-2 border-t border-zinc-800">
-                <label className="flex items-center gap-2 text-xs font-medium mb-2 text-zinc-400 uppercase tracking-wide">
-                  <Palette size={12} /> Appearance
+              <div className="pt-1.5 border-t border-zinc-800">
+                <label className="flex items-center gap-1 text-[9px] font-medium mb-1.5 text-zinc-500 uppercase tracking-wide">
+                  <Palette size={9} /> Appearance
                 </label>
 
                 {/* Fill Color */}
-                <div className="mb-3">
-                  <label className="text-xs text-zinc-500 mb-1 block">Fill Color</label>
+                <div className="mb-2">
+                  <label className="text-[9px] text-zinc-500 mb-0.5 block">Fill</label>
                   <div 
-                    className="w-full h-8 rounded border border-zinc-700 cursor-pointer flex items-center px-2 gap-2"
+                    className="w-full h-6 rounded border border-zinc-700 cursor-pointer flex items-center px-1.5 gap-1.5"
                     onClick={() => setActiveColorPicker(activeColorPicker === 'fill' ? null : 'fill')}
                   >
-                    <div className="w-5 h-5 rounded" style={{ backgroundColor: color }} />
-                    <span className="text-xs text-zinc-400">{color}</span>
+                    <div className="w-4 h-4 rounded" style={{ backgroundColor: color }} />
+                    <span className="text-[10px] text-zinc-400">{color}</span>
                   </div>
                   {activeColorPicker === 'fill' && (
                     <div className="mt-2">
@@ -1086,18 +1374,54 @@ export function PropertiesDrawer({ selectedNode, selectedEdge, isOpen, onToggle 
                   )}
                 </div>
 
+                {/* Background Opacity */}
+                <div className="mb-2">
+                  <label className="text-[9px] text-zinc-500 mb-0.5 block">Opacity</label>
+                  <div className="flex items-center gap-1.5">
+                    <input
+                      type="range"
+                      min="0"
+                      max="100"
+                      step="5"
+                      value={(selectedNode.data as AnyNodeData).backgroundOpacity ?? 100}
+                      onChange={(e) => updateNode({ backgroundOpacity: parseInt(e.target.value) })}
+                      className="flex-1 h-1"
+                    />
+                    <span className="text-[9px] text-zinc-400 w-6">{(selectedNode.data as AnyNodeData).backgroundOpacity ?? 100}%</span>
+                  </div>
+                </div>
+
+                {/* Foreground Color - Only for certain node types */}
+                {(selectedNode.data as AnyNodeData).nodeType === 'timestamp' && (
+                  <div className="mb-2">
+                    <label className="text-[9px] text-zinc-500 mb-0.5 block">Text</label>
+                    <div 
+                      className="w-full h-6 rounded border border-zinc-700 cursor-pointer flex items-center px-1.5 gap-1.5"
+                      onClick={() => setActiveColorPicker(activeColorPicker === 'foreground' ? null : 'foreground')}
+                    >
+                      <div className="w-4 h-4 rounded" style={{ backgroundColor: foregroundColor }} />
+                      <span className="text-[10px] text-zinc-400">{foregroundColor}</span>
+                    </div>
+                    {activeColorPicker === 'foreground' && (
+                      <div className="mt-1.5">
+                        <HexColorPicker color={foregroundColor} onChange={handleForegroundColorChange} className="!w-full" />
+                      </div>
+                    )}
+                  </div>
+                )}
+
                 {/* Border Color */}
-                <div className="mb-3">
-                  <label className="text-xs text-zinc-500 mb-1 block">Border Color</label>
+                <div className="mb-2">
+                  <label className="text-[9px] text-zinc-500 mb-0.5 block">Border</label>
                   <div 
-                    className="w-full h-8 rounded border border-zinc-700 cursor-pointer flex items-center px-2 gap-2"
+                    className="w-full h-6 rounded border border-zinc-700 cursor-pointer flex items-center px-1.5 gap-1.5"
                     onClick={() => setActiveColorPicker(activeColorPicker === 'border' ? null : 'border')}
                   >
-                    <div className="w-5 h-5 rounded border-2" style={{ borderColor: borderColor, backgroundColor: 'transparent' }} />
-                    <span className="text-xs text-zinc-400">{borderColor}</span>
+                    <div className="w-4 h-4 rounded border-2" style={{ borderColor: borderColor, backgroundColor: 'transparent' }} />
+                    <span className="text-[10px] text-zinc-400">{borderColor}</span>
                   </div>
                   {activeColorPicker === 'border' && (
-                    <div className="mt-2">
+                    <div className="mt-1.5">
                       <HexColorPicker color={borderColor} onChange={handleBorderColorChange} className="!w-full" />
                     </div>
                   )}
@@ -1105,8 +1429,8 @@ export function PropertiesDrawer({ selectedNode, selectedEdge, isOpen, onToggle 
 
                 {/* Border Width */}
                 <div>
-                  <label className="text-xs text-zinc-500 mb-1 block">Border Width</label>
-                  <div className="flex items-center gap-2">
+                  <label className="text-[9px] text-zinc-500 mb-0.5 block">Border Width</label>
+                  <div className="flex items-center gap-1.5">
                     <input
                       type="range"
                       min="0"
@@ -1114,43 +1438,214 @@ export function PropertiesDrawer({ selectedNode, selectedEdge, isOpen, onToggle 
                       step="0.5"
                       value={borderWidth}
                       onChange={(e) => handleBorderWidthChange(parseFloat(e.target.value))}
-                      className="flex-1"
+                      className="flex-1 h-1"
                     />
-                    <span className="text-xs text-zinc-400 w-8">{borderWidth}px</span>
+                    <span className="text-[9px] text-zinc-400 w-6">{borderWidth}px</span>
                   </div>
                 </div>
+              </div>
+
+              {/* ==================== NODE SETTINGS (Collapsible) ==================== */}
+              <div className="pt-1.5 border-t border-zinc-800">
+                <button
+                  onClick={() => setNodeSettingsOpen(!nodeSettingsOpen)}
+                  className="w-full flex items-center justify-between py-1 text-[9px] font-medium text-zinc-500 uppercase tracking-wide hover:text-zinc-300"
+                >
+                  <span className="flex items-center gap-1">
+                    <Settings size={9} /> Node Settings
+                  </span>
+                  {nodeSettingsOpen ? <ChevronUp size={10} /> : <ChevronDown size={10} />}
+                </button>
+                
+                {nodeSettingsOpen && (
+                  <div className="space-y-2 pt-1.5">
+                    {/* Position */}
+                    <div>
+                      <div className="flex items-center justify-between mb-0.5">
+                        <label className="text-[9px] text-zinc-500 flex items-center gap-0.5">
+                          <Move size={8} /> Position
+                        </label>
+                        <button
+                          onClick={() => updateNode({ positionLocked: !(selectedNode.data as AnyNodeData).positionLocked })}
+                          className={clsx(
+                            "p-0.5 rounded",
+                            (selectedNode.data as AnyNodeData).positionLocked ? "text-amber-500 bg-amber-500/10" : "text-zinc-500 hover:text-zinc-400"
+                          )}
+                          title={(selectedNode.data as AnyNodeData).positionLocked ? "Unlock position" : "Lock position"}
+                        >
+                          {(selectedNode.data as AnyNodeData).positionLocked ? <Lock size={10} /> : <Unlock size={10} />}
+                        </button>
+                      </div>
+                      <div className="grid grid-cols-2 gap-1">
+                        <div>
+                          <label className="text-[8px] text-zinc-600 mb-0.5 block">X</label>
+                          <input
+                            type="number"
+                            value={nodeX}
+                            onChange={(e) => {
+                              if ((selectedNode.data as AnyNodeData).positionLocked) return;
+                              const newX = parseFloat(e.target.value) || 0;
+                              setNodeX(Math.round(newX));
+                              setNodes(nodes => nodes.map(n => 
+                                n.id === selectedNode.id 
+                                  ? { ...n, position: { ...n.position, x: newX } }
+                                  : n
+                              ));
+                            }}
+                            disabled={(selectedNode.data as AnyNodeData).positionLocked}
+                            className="w-full bg-zinc-800 border border-zinc-700 rounded px-1.5 py-0.5 text-[10px] focus:outline-none focus:border-blue-500 disabled:opacity-50 disabled:cursor-not-allowed"
+                          />
+                        </div>
+                        <div>
+                          <label className="text-[8px] text-zinc-600 mb-0.5 block">Y</label>
+                          <input
+                            type="number"
+                            value={nodeY}
+                            onChange={(e) => {
+                              if ((selectedNode.data as AnyNodeData).positionLocked) return;
+                              const newY = parseFloat(e.target.value) || 0;
+                              setNodeY(Math.round(newY));
+                              setNodes(nodes => nodes.map(n => 
+                                n.id === selectedNode.id 
+                                  ? { ...n, position: { ...n.position, y: newY } }
+                                  : n
+                              ));
+                            }}
+                            disabled={(selectedNode.data as AnyNodeData).positionLocked}
+                            className="w-full bg-zinc-800 border border-zinc-700 rounded px-1.5 py-0.5 text-[10px] focus:outline-none focus:border-blue-500 disabled:opacity-50 disabled:cursor-not-allowed"
+                          />
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Size */}
+                    <div>
+                      <div className="flex items-center justify-between mb-0.5">
+                        <label className="text-[9px] text-zinc-500 flex items-center gap-0.5">
+                          <Maximize2 size={8} /> Size
+                        </label>
+                        <button
+                          onClick={() => updateNode({ sizeLocked: !(selectedNode.data as AnyNodeData).sizeLocked })}
+                          className={clsx(
+                            "p-0.5 rounded",
+                            (selectedNode.data as AnyNodeData).sizeLocked ? "text-amber-500 bg-amber-500/10" : "text-zinc-500 hover:text-zinc-400"
+                          )}
+                          title={(selectedNode.data as AnyNodeData).sizeLocked ? "Unlock size" : "Lock size"}
+                        >
+                          {(selectedNode.data as AnyNodeData).sizeLocked ? <Lock size={10} /> : <Unlock size={10} />}
+                        </button>
+                      </div>
+                      <div className="grid grid-cols-2 gap-1">
+                        <div>
+                          <label className="text-[8px] text-zinc-600 mb-0.5 block">Width</label>
+                          <input
+                            type="number"
+                            value={nodeWidth}
+                            onChange={(e) => {
+                              if ((selectedNode.data as AnyNodeData).sizeLocked) return;
+                              const newWidth = parseFloat(e.target.value) || 200;
+                              setNodeWidth(Math.round(newWidth));
+                              setNodes(nodes => nodes.map(n => 
+                                n.id === selectedNode.id 
+                                  ? { ...n, width: newWidth, style: { ...n.style, width: newWidth } }
+                                  : n
+                              ));
+                            }}
+                            disabled={(selectedNode.data as AnyNodeData).sizeLocked}
+                            className="w-full bg-zinc-800 border border-zinc-700 rounded px-1.5 py-0.5 text-[10px] focus:outline-none focus:border-blue-500 disabled:opacity-50 disabled:cursor-not-allowed"
+                          />
+                        </div>
+                        <div>
+                          <label className="text-[8px] text-zinc-600 mb-0.5 block">Height</label>
+                          <input
+                            type="number"
+                            value={nodeHeight}
+                            onChange={(e) => {
+                              if ((selectedNode.data as AnyNodeData).sizeLocked) return;
+                              const newHeight = parseFloat(e.target.value) || 100;
+                              setNodeHeight(Math.round(newHeight));
+                              setNodes(nodes => nodes.map(n => 
+                                n.id === selectedNode.id 
+                                  ? { ...n, height: newHeight, style: { ...n.style, height: newHeight } }
+                                  : n
+                              ));
+                            }}
+                            disabled={(selectedNode.data as AnyNodeData).sizeLocked}
+                            className="w-full bg-zinc-800 border border-zinc-700 rounded px-1.5 py-0.5 text-[10px] focus:outline-none focus:border-blue-500 disabled:opacity-50 disabled:cursor-not-allowed"
+                          />
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Text Styling */}
+                    <div>
+                      <label className="text-[9px] text-zinc-500 mb-0.5 block">Text Style</label>
+                      <div className="flex gap-0.5">
+                        <button
+                          onClick={() => updateNode({ fontWeight: (selectedNode.data as AnyNodeData).fontWeight === 'bold' ? 'normal' : 'bold' })}
+                          className={clsx(
+                            "flex-1 p-1 rounded text-[10px] font-bold",
+                            (selectedNode.data as AnyNodeData).fontWeight === 'bold' ? 'bg-blue-600' : 'bg-zinc-800 hover:bg-zinc-700'
+                          )}
+                        >
+                          B
+                        </button>
+                        <button
+                          onClick={() => updateNode({ fontStyle: (selectedNode.data as AnyNodeData).fontStyle === 'italic' ? 'normal' : 'italic' })}
+                          className={clsx(
+                            "flex-1 p-1 rounded text-[10px] italic",
+                            (selectedNode.data as AnyNodeData).fontStyle === 'italic' ? 'bg-blue-600' : 'bg-zinc-800 hover:bg-zinc-700'
+                          )}
+                        >
+                          I
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Node ID (read-only) */}
+                    <div>
+                      <label className="text-[9px] text-zinc-500 mb-0.5 block">Node ID</label>
+                      <input
+                        type="text"
+                        value={selectedNode.id}
+                        readOnly
+                        className="w-full bg-zinc-800/50 border border-zinc-700 rounded px-1.5 py-0.5 text-[9px] text-zinc-500 cursor-default"
+                      />
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
           )}
 
           {selectedEdge && (
-            <div className="space-y-4">
+            <div className="space-y-2">
               {/* Edge Label */}
               <div>
-                <label className="flex items-center gap-2 text-xs font-medium mb-1.5 text-zinc-400 uppercase tracking-wide">
-                  <Type size={12} /> Label
+                <label className="flex items-center gap-1 text-[9px] font-medium mb-0.5 text-zinc-500 uppercase tracking-wide">
+                  <Type size={9} /> Label
                 </label>
                 <input
                   type="text"
                   value={edgeLabel}
                   onChange={(e) => handleEdgeLabelChange(e.target.value)}
                   placeholder="Edge label..."
-                  className="w-full bg-zinc-800 border border-zinc-700 rounded px-2 py-1.5 text-sm focus:outline-none focus:border-blue-500"
+                  className="w-full bg-zinc-800 border border-zinc-700 rounded px-1.5 py-0.5 text-[11px] focus:outline-none focus:border-blue-500"
                 />
               </div>
 
               {/* Line Type */}
               <div>
-                <label className="flex items-center gap-2 text-xs font-medium mb-1.5 text-zinc-400 uppercase tracking-wide">
-                  <Settings size={12} /> Line Type
+                <label className="flex items-center gap-1 text-[9px] font-medium mb-0.5 text-zinc-500 uppercase tracking-wide">
+                  <Settings size={9} /> Line Type
                 </label>
-                <div className="grid grid-cols-2 gap-1">
+                <div className="grid grid-cols-2 gap-0.5">
                   {['default', 'straight', 'step', 'smoothstep'].map((type) => (
                     <button 
                       key={type}
                       onClick={() => updateEdge({ type })}
                       className={clsx(
-                        "p-2 rounded text-xs capitalize",
+                        "p-1 rounded text-[10px] capitalize",
                         selectedEdge.type === type ? 'bg-blue-600' : 'bg-zinc-800 hover:bg-zinc-700'
                       )}
                     >
@@ -1162,18 +1657,18 @@ export function PropertiesDrawer({ selectedNode, selectedEdge, isOpen, onToggle 
 
               {/* Stroke Color */}
               <div>
-                <label className="flex items-center gap-2 text-xs font-medium mb-1.5 text-zinc-400 uppercase tracking-wide">
-                  <Palette size={12} /> Stroke Color
+                <label className="flex items-center gap-1 text-[9px] font-medium mb-0.5 text-zinc-500 uppercase tracking-wide">
+                  <Palette size={9} /> Stroke
                 </label>
                 <div 
-                  className="w-full h-8 rounded border border-zinc-700 cursor-pointer flex items-center px-2 gap-2"
+                  className="w-full h-6 rounded border border-zinc-700 cursor-pointer flex items-center px-1.5 gap-1.5"
                   onClick={() => setActiveColorPicker(activeColorPicker === 'stroke' ? null : 'stroke')}
                 >
-                  <div className="w-5 h-5 rounded" style={{ backgroundColor: strokeColor }} />
-                  <span className="text-xs text-zinc-400">{strokeColor}</span>
+                  <div className="w-4 h-4 rounded" style={{ backgroundColor: strokeColor }} />
+                  <span className="text-[10px] text-zinc-400">{strokeColor}</span>
                 </div>
                 {activeColorPicker === 'stroke' && (
-                  <div className="mt-2">
+                  <div className="mt-1.5">
                     <HexColorPicker color={strokeColor} onChange={handleStrokeColorChange} className="!w-full" />
                   </div>
                 )}
@@ -1181,10 +1676,10 @@ export function PropertiesDrawer({ selectedNode, selectedEdge, isOpen, onToggle 
 
               {/* Stroke Width */}
               <div>
-                <label className="flex items-center gap-2 text-xs font-medium mb-1.5 text-zinc-400 uppercase tracking-wide">
-                  <Layers size={12} /> Stroke Width
+                <label className="flex items-center gap-1 text-[9px] font-medium mb-0.5 text-zinc-500 uppercase tracking-wide">
+                  <Layers size={9} /> Width
                 </label>
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-1.5">
                   <input
                     type="range"
                     min="1"
@@ -1192,56 +1687,56 @@ export function PropertiesDrawer({ selectedNode, selectedEdge, isOpen, onToggle 
                     step="0.5"
                     value={strokeWidth}
                     onChange={(e) => handleStrokeWidthChange(parseFloat(e.target.value))}
-                    className="flex-1"
+                    className="flex-1 h-1"
                   />
-                  <span className="text-xs text-zinc-400 w-8">{strokeWidth}px</span>
+                  <span className="text-[9px] text-zinc-400 w-6">{strokeWidth}px</span>
                 </div>
               </div>
 
               {/* Style Options */}
-              <div className="space-y-2">
-                <label className="flex items-center gap-2 cursor-pointer p-2 rounded hover:bg-zinc-800 -mx-2">
+              <div className="space-y-1">
+                <label className="flex items-center gap-1.5 cursor-pointer py-0.5 px-1.5 rounded hover:bg-zinc-800 -mx-1.5">
                   <input 
                     type="checkbox" 
                     checked={selectedEdge.animated || false}
                     onChange={(e) => updateEdge({ animated: e.target.checked })}
-                    className="rounded bg-zinc-700 border-zinc-600 text-blue-600 focus:ring-blue-500"
+                    className="rounded bg-zinc-700 border-zinc-600 text-blue-600 focus:ring-blue-500 h-2.5 w-2.5"
                   />
-                  <Activity size={14} />
-                  <span className="text-sm">Animated</span>
+                  <Activity size={10} />
+                  <span className="text-[10px]">Animated</span>
                 </label>
 
-                <label className="flex items-center gap-2 cursor-pointer p-2 rounded hover:bg-zinc-800 -mx-2">
+                <label className="flex items-center gap-1.5 cursor-pointer py-0.5 px-1.5 rounded hover:bg-zinc-800 -mx-1.5">
                   <input 
                     type="checkbox" 
                     checked={!!selectedEdge.style?.strokeDasharray}
                     onChange={(e) => updateEdgeStyle({ strokeDasharray: e.target.checked ? '5,5' : undefined })}
-                    className="rounded bg-zinc-700 border-zinc-600 text-blue-600 focus:ring-blue-500"
+                    className="rounded bg-zinc-700 border-zinc-600 text-blue-600 focus:ring-blue-500 h-2.5 w-2.5"
                   />
-                  <Minus size={14} />
-                  <span className="text-sm">Dashed</span>
+                  <Minus size={10} />
+                  <span className="text-[10px]">Dashed</span>
                 </label>
 
-                <label className="flex items-center gap-2 cursor-pointer p-2 rounded hover:bg-zinc-800 -mx-2">
+                <label className="flex items-center gap-1.5 cursor-pointer py-0.5 px-1.5 rounded hover:bg-zinc-800 -mx-1.5">
                   <input 
                     type="checkbox" 
                     checked={!!selectedEdge.markerEnd}
                     onChange={(e) => updateEdge({ markerEnd: e.target.checked ? { type: 'arrowclosed' } : undefined })}
-                    className="rounded bg-zinc-700 border-zinc-600 text-blue-600 focus:ring-blue-500"
+                    className="rounded bg-zinc-700 border-zinc-600 text-blue-600 focus:ring-blue-500 h-2.5 w-2.5"
                   />
-                  <ArrowRight size={14} />
-                  <span className="text-sm">Arrow End</span>
+                  <ArrowRight size={10} />
+                  <span className="text-[10px]">Arrow End</span>
                 </label>
 
-                <label className="flex items-center gap-2 cursor-pointer p-2 rounded hover:bg-zinc-800 -mx-2">
+                <label className="flex items-center gap-1.5 cursor-pointer py-0.5 px-1.5 rounded hover:bg-zinc-800 -mx-1.5">
                   <input 
                     type="checkbox" 
                     checked={!!selectedEdge.markerStart}
                     onChange={(e) => updateEdge({ markerStart: e.target.checked ? { type: 'arrowclosed' } : undefined })}
-                    className="rounded bg-zinc-700 border-zinc-600 text-blue-600 focus:ring-blue-500"
+                    className="rounded bg-zinc-700 border-zinc-600 text-blue-600 focus:ring-blue-500 h-2.5 w-2.5"
                   />
-                  <ArrowRight size={14} className="rotate-180" />
-                  <span className="text-sm">Arrow Start</span>
+                  <ArrowRight size={10} className="rotate-180" />
+                  <span className="text-[10px]">Arrow Start</span>
                 </label>
               </div>
             </div>

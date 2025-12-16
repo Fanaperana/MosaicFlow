@@ -1,7 +1,9 @@
 import { useState, useEffect } from 'react';
 import { Handle, Position, NodeResizer, NodeProps, useReactFlow } from '@xyflow/react';
 import { Highlight, themes } from 'prism-react-renderer';
+import { Code } from 'lucide-react';
 import clsx from 'clsx';
+import { useInteractionMode } from '../../core/InteractionModeContext';
 
 interface CodeSnippetNodeData {
   nodeType?: 'code';
@@ -61,6 +63,8 @@ export function CodeSnippetNode({ data, selected, id }: CodeSnippetNodeProps) {
   const { setNodes } = useReactFlow();
   const [isEditing, setIsEditing] = useState(false);
   const [localCode, setLocalCode] = useState(data.code || '');
+  const { interactionMode } = useInteractionMode();
+  const isDragMode = interactionMode === 'drag';
 
   const showHeader = data.showHeader ?? true;
   const showLineNumbers = data.showLineNumbers ?? true;
@@ -122,7 +126,7 @@ export function CodeSnippetNode({ data, selected, id }: CodeSnippetNodeProps) {
             style={{ backgroundColor: headerBg }}
           >
             <div className="flex items-center gap-2">
-              <span className="text-xs">💻</span>
+              <Code size={12} className="text-emerald-400 flex-shrink-0" />
               <input
                 type="text"
                 className="text-xs font-medium text-zinc-300 bg-transparent outline-none truncate nodrag w-24"
@@ -159,7 +163,7 @@ export function CodeSnippetNode({ data, selected, id }: CodeSnippetNodeProps) {
           </div>
         )}
         
-        <div className="node-content nodrag overflow-auto max-h-[300px]">
+        <div className={clsx("node-content overflow-auto max-h-[300px]", !isDragMode && "nodrag")}>
           {isEditing ? (
             <textarea
               className="w-full h-full min-h-[80px] bg-transparent text-zinc-300 text-xs font-mono p-2 resize-none outline-none"

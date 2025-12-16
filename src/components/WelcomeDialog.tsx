@@ -1,10 +1,21 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useWorkspace } from '../core/WorkspaceContext';
 
 export function WelcomeDialog() {
-  const { createWorkspace, openWorkspace, isLoading, error } = useWorkspace();
+  const { createWorkspace, openWorkspace, tryRestoreLastSession, isLoading, error, isLoaded } = useWorkspace();
   const [workspaceName, setWorkspaceName] = useState('My Investigation');
   const [showCreateForm, setShowCreateForm] = useState(false);
+  const [attemptedRestore, setAttemptedRestore] = useState(false);
+
+  // Try to restore the last session on mount
+  useEffect(() => {
+    if (!attemptedRestore && !isLoaded) {
+      setAttemptedRestore(true);
+      tryRestoreLastSession().catch(() => {
+        // Failed to restore, that's fine - show welcome dialog
+      });
+    }
+  }, [attemptedRestore, isLoaded, tryRestoreLastSession]);
 
   const handleCreate = async () => {
     if (workspaceName.trim()) {

@@ -1,5 +1,7 @@
 import { Handle, Position, NodeResizer, NodeProps, useReactFlow } from '@xyflow/react';
+import { Building2, Landmark, HandHeart, Users, ExternalLink } from 'lucide-react';
 import clsx from 'clsx';
+import { useInteractionMode } from '../../core/InteractionModeContext';
 
 interface OrganizationNodeData {
   nodeType?: 'organization';
@@ -28,6 +30,8 @@ type OrganizationNodeProps = NodeProps & {
 
 export function OrganizationNode({ data, selected, id }: OrganizationNodeProps) {
   const { setNodes } = useReactFlow();
+  const { interactionMode } = useInteractionMode();
+  const isDragMode = interactionMode === 'drag';
 
   const showHeader = data.showHeader ?? true;
   const orgType = data.type || 'company';
@@ -53,13 +57,14 @@ export function OrganizationNode({ data, selected, id }: OrganizationNodeProps) 
     );
   };
 
-  const getTypeIcon = () => {
+  const getTypeIcon = (size: number = 12) => {
+    const iconClass = "text-blue-400";
     switch (orgType) {
-      case 'government': return '🏛️';
-      case 'ngo': return '🤝';
-      case 'group': return '👥';
-      case 'company': return '🏢';
-      default: return '🏢';
+      case 'government': return <Landmark size={size} className={iconClass} />;
+      case 'ngo': return <HandHeart size={size} className={iconClass} />;
+      case 'group': return <Users size={size} className={iconClass} />;
+      case 'company': return <Building2 size={size} className={iconClass} />;
+      default: return <Building2 size={size} className={iconClass} />;
     }
   };
 
@@ -91,7 +96,7 @@ export function OrganizationNode({ data, selected, id }: OrganizationNodeProps) 
             style={{ backgroundColor: headerBg }}
           >
             <div className="flex items-center gap-1">
-              <span className="text-xs">{getTypeIcon()}</span>
+              {getTypeIcon()}
               <span className="text-xs font-medium text-zinc-300 capitalize">{orgType}</span>
             </div>
             {data.website && (
@@ -99,20 +104,20 @@ export function OrganizationNode({ data, selected, id }: OrganizationNodeProps) 
                 className="text-xs text-blue-400 hover:text-blue-300"
                 onClick={openWebsite}
               >
-                ↗
+                <ExternalLink size={12} />
               </button>
             )}
           </div>
         )}
         
-        <div className="node-content nodrag p-2 space-y-2">
+        <div className={clsx("node-content p-2 space-y-2", !isDragMode && "nodrag")}>
           {/* Logo and Name */}
           <div className="flex items-center gap-2">
             <div className="w-10 h-10 rounded bg-zinc-700 flex items-center justify-center overflow-hidden">
               {data.logoPath ? (
                 <img src={data.logoPath} alt="" className="w-full h-full object-contain" />
               ) : (
-                <span className="text-lg">{getTypeIcon()}</span>
+                getTypeIcon(20)
               )}
             </div>
             <div className="flex-1">

@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { Handle, Position, NodeResizer, NodeProps, useReactFlow } from '@xyflow/react';
+import { List } from 'lucide-react';
 import clsx from 'clsx';
+import { useInteractionMode } from '../../core/InteractionModeContext';
 
 interface LinkItem {
   id: string;
@@ -29,6 +31,8 @@ type LinkListNodeProps = NodeProps & {
 export function LinkListNode({ data, selected, id }: LinkListNodeProps) {
   const { setNodes } = useReactFlow();
   const [newUrl, setNewUrl] = useState('');
+  const { interactionMode } = useInteractionMode();
+  const isDragMode = interactionMode === 'drag';
 
   const showHeader = data.showHeader ?? true;
   const links = data.links || [];
@@ -101,7 +105,7 @@ export function LinkListNode({ data, selected, id }: LinkListNodeProps) {
             style={{ backgroundColor: headerBg }}
           >
             <div className="flex items-center gap-1">
-              <span className="text-xs">📋</span>
+              <List size={12} className="text-pink-400 flex-shrink-0" />
               <input
                 type="text"
                 className="flex-1 text-xs font-medium text-zinc-300 bg-transparent outline-none truncate nodrag"
@@ -114,7 +118,7 @@ export function LinkListNode({ data, selected, id }: LinkListNodeProps) {
           </div>
         )}
         
-        <div className="node-content nodrag p-2 space-y-1 max-h-[200px] overflow-y-auto">
+        <div className={clsx("node-content p-2 space-y-1 max-h-[200px] overflow-y-auto", !isDragMode && "nodrag")}>
           {/* Links list */}
           {links.map((link) => (
             <div 

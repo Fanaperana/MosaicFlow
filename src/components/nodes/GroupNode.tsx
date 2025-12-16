@@ -1,4 +1,5 @@
 import { Handle, Position, NodeResizer, NodeProps, useReactFlow } from '@xyflow/react';
+import { Folder } from 'lucide-react';
 import clsx from 'clsx';
 
 interface GroupNodeData {
@@ -74,7 +75,7 @@ export function GroupNode({ data, selected, id }: GroupNodeProps) {
             className="node-header flex items-center px-3 py-2 rounded-t-lg" 
             style={headerStyle}
           >
-            <span className="text-sm mr-2">📁</span>
+            <Folder size={14} className="text-yellow-400 mr-2 flex-shrink-0" />
             <input
               type="text"
               className="flex-1 text-sm font-semibold text-zinc-200 bg-transparent outline-none nodrag"

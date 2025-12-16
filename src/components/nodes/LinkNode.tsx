@@ -1,6 +1,8 @@
 import { useState, useEffect } from 'react';
 import { Handle, Position, NodeResizer, NodeProps, useReactFlow } from '@xyflow/react';
+import { Link, Youtube, Twitter, Linkedin, Github, Facebook, Instagram, FileText, File } from 'lucide-react';
 import clsx from 'clsx';
+import { useInteractionMode } from '../../core/InteractionModeContext';
 
 interface LinkNodeData {
   nodeType?: 'link';
@@ -27,6 +29,8 @@ export function LinkNode({ data, selected, id }: LinkNodeProps) {
   const { setNodes } = useReactFlow();
   const [isEditing, setIsEditing] = useState(false);
   const [localUrl, setLocalUrl] = useState(data.url || '');
+  const { interactionMode } = useInteractionMode();
+  const isDragMode = interactionMode === 'drag';
 
   const showHeader = data.showHeader ?? true;
 
@@ -68,16 +72,16 @@ export function LinkNode({ data, selected, id }: LinkNodeProps) {
 
   const getLinkTypeIcon = () => {
     const url = data.url || '';
-    if (url.includes('youtube.com') || url.includes('youtu.be')) return '🎬';
-    if (url.includes('twitter.com') || url.includes('x.com')) return '🐦';
-    if (url.includes('linkedin.com')) return '💼';
-    if (url.includes('github.com')) return '🐙';
-    if (url.includes('facebook.com')) return '📘';
-    if (url.includes('instagram.com')) return '📸';
-    if (url.includes('reddit.com')) return '🤖';
-    if (url.match(/\.(pdf)$/i)) return '📄';
-    if (url.match(/\.(doc|docx)$/i)) return '📝';
-    return '🔗';
+    const iconClass = "text-purple-400 flex-shrink-0";
+    if (url.includes('youtube.com') || url.includes('youtu.be')) return <Youtube size={12} className={iconClass} />;
+    if (url.includes('twitter.com') || url.includes('x.com')) return <Twitter size={12} className={iconClass} />;
+    if (url.includes('linkedin.com')) return <Linkedin size={12} className={iconClass} />;
+    if (url.includes('github.com')) return <Github size={12} className={iconClass} />;
+    if (url.includes('facebook.com')) return <Facebook size={12} className={iconClass} />;
+    if (url.includes('instagram.com')) return <Instagram size={12} className={iconClass} />;
+    if (url.match(/\.(pdf)$/i)) return <FileText size={12} className={iconClass} />;
+    if (url.match(/\.(doc|docx)$/i)) return <File size={12} className={iconClass} />;
+    return <Link size={12} className={iconClass} />;
   };
 
   const getDomain = () => {
@@ -111,7 +115,7 @@ export function LinkNode({ data, selected, id }: LinkNodeProps) {
             className="node-header flex items-center px-2 py-1" 
             style={{ backgroundColor: headerBg }}
           >
-            <span className="text-xs mr-1">{getLinkTypeIcon()}</span>
+            <span className="mr-1">{getLinkTypeIcon()}</span>
             <input
               type="text"
               className="flex-1 text-xs font-medium text-zinc-300 bg-transparent outline-none truncate nodrag"
@@ -122,7 +126,7 @@ export function LinkNode({ data, selected, id }: LinkNodeProps) {
           </div>
         )}
         
-        <div className="node-content nodrag p-2 flex flex-col gap-2">
+        <div className={clsx("node-content p-2 flex flex-col gap-2", !isDragMode && "nodrag")}>
           {/* Preview thumbnail if available */}
           {data.thumbnail && (
             <div className="aspect-video rounded overflow-hidden bg-zinc-800">

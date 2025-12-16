@@ -3,6 +3,18 @@ import { Handle, Position, NodeResizer, NodeProps, useReactFlow } from '@xyflow/
 import ReactMarkdown from 'react-markdown';
 import { convertFileSrc } from '@tauri-apps/api/core';
 import clsx from 'clsx';
+import { useInteractionMode } from '../../core/InteractionModeContext';
+
+// Markdown styling options
+export interface MarkdownStyles {
+  fontFamily?: string;
+  fontSize?: number;
+  headingColor?: string;
+  textColor?: string;
+  linkColor?: string;
+  codeBackground?: string;
+  lineHeight?: number;
+}
 
 // Node data type used by React Flow
 interface NoteNodeData {
@@ -17,6 +29,7 @@ interface NoteNodeData {
   borderRadius?: number;
   showHeader?: boolean;
   viewMode?: 'edit' | 'preview';
+  markdownStyles?: MarkdownStyles;
 }
 
 type NoteNodeProps = NodeProps & {
@@ -28,10 +41,14 @@ export function NoteNode({ data, selected, id }: NoteNodeProps) {
   const [localContent, setLocalContent] = useState(data.content || '');
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const { setNodes } = useReactFlow();
+  const { interactionMode } = useInteractionMode();
 
   const showHeader = data.showHeader ?? true;
   const viewMode = data.viewMode ?? 'preview';
   const isEditing = viewMode === 'edit';
+  
+  // In drag mode, allow dragging from anywhere; otherwise use nodrag on content
+  const isDragMode = interactionMode === 'drag';
 
   useEffect(() => {
     setLocalContent(data.content || '');
@@ -108,7 +125,7 @@ export function NoteNode({ data, selected, id }: NoteNodeProps) {
               {data.title || 'Note'}
             </span>
             <button 
-              className="text-xs text-zinc-400 hover:text-white px-1"
+              className="text-xs text-zinc-400 hover:text-white px-1 nodrag"
               onClick={toggleEditMode}
             >
               {isEditing ? '✓' : '✎'}
@@ -116,11 +133,16 @@ export function NoteNode({ data, selected, id }: NoteNodeProps) {
           </div>
         )}
         
-        <div className={clsx("node-content nodrag p-2 overflow-auto", !showHeader && "pt-2")}>
+        <div className={clsx(
+          "node-content p-2 flex-1 min-h-0",
+          !showHeader && "pt-2",
+          isEditing ? "overflow-hidden" : "overflow-auto scrollbar-thin",
+          !isDragMode && "nodrag" // Only apply nodrag when not in drag mode
+        )}>
           {isEditing ? (
             <textarea
               ref={textareaRef}
-              className="w-full h-full min-h-[80px] bg-transparent text-zinc-200 text-sm resize-none outline-none font-mono"
+              className="w-full h-full bg-transparent text-zinc-200 text-sm resize-none outline-none font-mono overflow-y-auto overflow-x-hidden scrollbar-thin"
               value={localContent}
               onChange={(e) => updateContent(e.target.value)}
               placeholder="Write markdown here..."
@@ -129,6 +151,12 @@ export function NoteNode({ data, selected, id }: NoteNodeProps) {
             <div 
               className="prose prose-sm prose-invert max-w-none"
               onDoubleClick={toggleEditMode}
+              style={{
+                fontFamily: data.markdownStyles?.fontFamily || 'inherit',
+                fontSize: data.markdownStyles?.fontSize ? `${data.markdownStyles.fontSize}px` : undefined,
+                color: data.markdownStyles?.textColor || undefined,
+                lineHeight: data.markdownStyles?.lineHeight || undefined,
+              }}
             >
               <ReactMarkdown 
                 components={{
@@ -138,8 +166,44 @@ export function NoteNode({ data, selected, id }: NoteNodeProps) {
                       target="_blank" 
                       rel="noopener noreferrer" 
                       onClick={(e) => e.stopPropagation()} 
-                      className="text-blue-400 hover:text-blue-300"
+                      style={{ color: data.markdownStyles?.linkColor || undefined }}
+                      className={!data.markdownStyles?.linkColor ? "text-blue-400 hover:text-blue-300" : "hover:opacity-80"}
                     />
+                  ),
+                  h1: ({ ...props }) => (
+                    <h1 {...props} style={{ color: data.markdownStyles?.headingColor || undefined }} />
+                  ),
+                  h2: ({ ...props }) => (
+                    <h2 {...props} style={{ color: data.markdownStyles?.headingColor || undefined }} />
+                  ),
+                  h3: ({ ...props }) => (
+                    <h3 {...props} style={{ color: data.markdownStyles?.headingColor || undefined }} />
+                  ),
+                  h4: ({ ...props }) => (
+                    <h4 {...props} style={{ color: data.markdownStyles?.headingColor || undefined }} />
+                  ),
+                  code: ({ className, children, ...props }) => {
+                    const isInline = !className;
+                    return isInline ? (
+                      <code 
+                        {...props} 
+                        className={className}
+                        style={{ backgroundColor: data.markdownStyles?.codeBackground || undefined }}
+                      >
+                        {children}
+                      </code>
+                    ) : (
+                      <code 
+                        {...props} 
+                        className={className}
+                        style={{ backgroundColor: data.markdownStyles?.codeBackground || undefined }}
+                      >
+                        {children}
+                      </code>
+                    );
+                  },
+                  pre: ({ ...props }) => (
+                    <pre {...props} style={{ backgroundColor: data.markdownStyles?.codeBackground || undefined }} />
                   ),
                   img: ({ src, alt, ...props }) => {
                     // Convert local file paths to asset URLs for Tauri

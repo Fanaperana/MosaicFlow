@@ -1,5 +1,7 @@
 import { Handle, Position, NodeResizer, NodeProps, useReactFlow } from '@xyflow/react';
+import { Key, User, Mail, Lock, Folder, Calendar, Check } from 'lucide-react';
 import clsx from 'clsx';
+import { useInteractionMode } from '../../core/InteractionModeContext';
 
 interface CredentialNodeData {
   nodeType?: 'credential';
@@ -26,6 +28,8 @@ type CredentialNodeProps = NodeProps & {
 
 export function CredentialNode({ data, selected, id }: CredentialNodeProps) {
   const { setNodes } = useReactFlow();
+  const { interactionMode } = useInteractionMode();
+  const isDragMode = interactionMode === 'drag';
 
   const showHeader = data.showHeader ?? true;
 
@@ -78,10 +82,10 @@ export function CredentialNode({ data, selected, id }: CredentialNodeProps) {
             style={{ backgroundColor: headerBg }}
           >
             <div className="flex items-center gap-1">
-              <span className="text-xs">🔑</span>
+              <Key size={12} className="text-rose-400 flex-shrink-0" />
               <span className="text-xs font-medium text-zinc-300">Credential</span>
               {data.isVerified && (
-                <span className="text-[10px] text-green-400" title="Verified">✓</span>
+                <Check size={10} className="text-green-400" title="Verified" />
               )}
             </div>
             {data.email && (
@@ -96,10 +100,10 @@ export function CredentialNode({ data, selected, id }: CredentialNodeProps) {
           </div>
         )}
         
-        <div className="node-content nodrag p-2 space-y-1">
+        <div className={clsx("node-content p-2 space-y-1", !isDragMode && "nodrag")}>
           {/* Username */}
           <div className="flex items-center gap-1">
-            <span className="text-[10px] text-zinc-500">👤</span>
+            <User size={10} className="text-zinc-500 flex-shrink-0" />
             <input
               type="text"
               className="flex-1 text-xs bg-zinc-800/50 text-zinc-300 px-1.5 py-0.5 rounded outline-none border border-zinc-700 focus:border-rose-500"
@@ -111,7 +115,7 @@ export function CredentialNode({ data, selected, id }: CredentialNodeProps) {
 
           {/* Email */}
           <div className="flex items-center gap-1">
-            <span className="text-[10px] text-zinc-500">📧</span>
+            <Mail size={10} className="text-zinc-500 flex-shrink-0" />
             <input
               type="email"
               className="flex-1 text-xs bg-zinc-800/50 text-zinc-300 px-1.5 py-0.5 rounded outline-none border border-zinc-700 focus:border-rose-500"
@@ -123,16 +127,16 @@ export function CredentialNode({ data, selected, id }: CredentialNodeProps) {
 
           {/* Password Hash */}
           {data.passwordHash && (
-            <div className="text-[10px] font-mono text-zinc-500 truncate pt-1 border-t border-zinc-700">
-              🔒 {data.hashType || 'Hash'}: {data.passwordHash.substring(0, 20)}...
+            <div className="flex items-center gap-1 text-[10px] font-mono text-zinc-500 truncate pt-1 border-t border-zinc-700">
+              <Lock size={10} className="flex-shrink-0" /> {data.hashType || 'Hash'}: {data.passwordHash.substring(0, 20)}...
             </div>
           )}
 
           {/* Source & Date */}
           {(data.source || data.breachDate) && (
             <div className="flex items-center justify-between text-[10px] text-zinc-500 pt-1 border-t border-zinc-700">
-              {data.source && <span>📂 {data.source}</span>}
-              {data.breachDate && <span>📅 {data.breachDate}</span>}
+              {data.source && <span className="flex items-center gap-0.5"><Folder size={10} /> {data.source}</span>}
+              {data.breachDate && <span className="flex items-center gap-0.5"><Calendar size={10} /> {data.breachDate}</span>}
             </div>
           )}
         </div>

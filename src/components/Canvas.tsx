@@ -26,9 +26,11 @@ import '@xyflow/react/dist/style.css';
 import { nodeTypes } from './nodes';
 import { PropertiesDrawer } from './PropertiesDrawer';
 import { Toolbar } from './Toolbar';
+import { CommandPalette } from './CommandPalette';
 import { v4 as uuidv4 } from 'uuid';
 import { useWorkspace } from '../core/WorkspaceContext';
 import { NodeType, InteractionMode } from '../core/types';
+import { InteractionModeContext } from '../core/InteractionModeContext';
 
 // Default welcome node
 const getInitialNodes = (): Node[] => [
@@ -56,6 +58,7 @@ function CanvasContent() {
     updateNodeState,
     updateViewportState,
     updateSelectionState,
+    openWorkspace,
   } = useWorkspace();
 
   // For now, use local state - we'll sync with workspace later
@@ -63,9 +66,19 @@ function CanvasContent() {
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>([]);
   const [selectedNode, setSelectedNode] = useState<Node | null>(null);
   const [selectedEdge, setSelectedEdge] = useState<Edge | null>(null);
-  const [drawerOpen, setDrawerOpen] = useState(true);
+  // Persist drawer state in localStorage
+  const [drawerOpen, setDrawerOpen] = useState(() => {
+    const saved = localStorage.getItem('mosaicflow-drawer-open');
+    return saved !== null ? saved === 'true' : true;
+  });
   const [interactionMode, setInteractionMode] = useState<InteractionMode>('select');
   const [initialStateLoaded, setInitialStateLoaded] = useState(false);
+  const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
+
+  // Save drawer state to localStorage when it changes
+  useEffect(() => {
+    localStorage.setItem('mosaicflow-drawer-open', String(drawerOpen));
+  }, [drawerOpen]);
   
   const canvasContainerRef = useRef<HTMLDivElement>(null);
   const connectingNodeId = useRef<string | null>(null);
@@ -167,13 +180,44 @@ function CanvasContent() {
     loadSavedState();
   }, [workspacePath, loadState, setViewport, setNodes, initialStateLoaded]);
 
+  // Keyboard shortcuts
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      // Cmd/Ctrl + P to toggle properties drawer
+      if ((e.metaKey || e.ctrlKey) && e.key === 'p') {
+        e.preventDefault();
+        setDrawerOpen((prev) => !prev);
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, []);
+
   // Save node state when nodes change position or dimensions
   const handleNodesChange = useCallback(
     (changes: (NodePositionChange | NodeDimensionChange | any)[]) => {
-      onNodesChange(changes);
+      // Filter out position changes for locked nodes
+      const filteredChanges = changes.filter((change) => {
+        if (change.type === 'position') {
+          const node = nodes.find((n) => n.id === change.id);
+          if (node && (node.data as { positionLocked?: boolean }).positionLocked) {
+            return false; // Block position change for locked nodes
+          }
+        }
+        if (change.type === 'dimensions') {
+          const node = nodes.find((n) => n.id === change.id);
+          if (node && (node.data as { sizeLocked?: boolean }).sizeLocked) {
+            return false; // Block resize for locked nodes
+          }
+        }
+        return true;
+      });
+      
+      onNodesChange(filteredChanges);
       
       // Save position/dimension changes to state
-      for (const change of changes) {
+      for (const change of filteredChanges) {
         if (change.type === 'position' && change.position && !change.dragging) {
           // Node finished dragging - save position
           updateNodeState(change.id, { 
@@ -188,7 +232,7 @@ function CanvasContent() {
         }
       }
     },
-    [onNodesChange, updateNodeState]
+    [onNodesChange, updateNodeState, nodes]
   );
 
   // Save viewport on move end
@@ -293,8 +337,14 @@ function CanvasContent() {
       return;
     }
     
-    // Only update if the node data actually changed
-    const nodeStr = JSON.stringify(updatedNode.data);
+    // Include position and dimensions in the comparison to sync during dragging
+    const nodeStr = JSON.stringify({
+      data: updatedNode.data,
+      position: updatedNode.position,
+      width: updatedNode.width,
+      height: updatedNode.height,
+      measured: updatedNode.measured,
+    });
     if (nodeStr !== prevNodesRef.current) {
       prevNodesRef.current = nodeStr;
       setSelectedNode(updatedNode);
@@ -362,6 +412,16 @@ function CanvasContent() {
         borderStyle: 'dashed',
         collapsed: false,
       };
+    } else if (type === 'timestamp') {
+      nodeData = {
+        ...nodeData,
+        title: '',
+        showHeader: false,
+        borderColor: '#f59e0b',
+        foregroundColor: '#f59e0b',
+        datetime: '',
+        format: 'both',
+      };
     }
 
     const newNode: Node = {
@@ -369,7 +429,8 @@ function CanvasContent() {
       type: type === 'note' ? 'note' : 
             type === 'image' ? 'image' :
             type === 'link' ? 'link' :
-            type === 'group' ? 'group' : 'card',
+            type === 'group' ? 'group' : 
+            type === 'timestamp' ? 'timestamp' : 'card',
       position,
       data: nodeData,
     };
@@ -426,6 +487,46 @@ function CanvasContent() {
     }
   }, [selectedNode, setNodes]);
 
+  // Tidy up / Auto-layout nodes in a grid
+  const tidyUpNodes = useCallback(() => {
+    const GRID_GAP = 40;
+    const NODE_WIDTH = 250;
+    const NODE_HEIGHT = 150;
+    
+    // Calculate grid dimensions based on number of nodes
+    const nodeCount = nodes.length;
+    const cols = Math.ceil(Math.sqrt(nodeCount));
+    
+    // Find the center of all nodes to preserve general position
+    const centerX = nodes.reduce((sum, n) => sum + n.position.x, 0) / nodeCount;
+    const centerY = nodes.reduce((sum, n) => sum + n.position.y, 0) / nodeCount;
+    
+    // Calculate starting position (top-left of grid)
+    const gridWidth = cols * (NODE_WIDTH + GRID_GAP) - GRID_GAP;
+    const startX = centerX - gridWidth / 2;
+    const startY = centerY - (Math.ceil(nodeCount / cols) * (NODE_HEIGHT + GRID_GAP)) / 2;
+    
+    setNodes((nds) => 
+      nds.map((node, index) => {
+        // Skip if position is locked
+        if ((node.data as { positionLocked?: boolean }).positionLocked) {
+          return node;
+        }
+        
+        const col = index % cols;
+        const row = Math.floor(index / cols);
+        
+        return {
+          ...node,
+          position: {
+            x: startX + col * (NODE_WIDTH + GRID_GAP),
+            y: startY + row * (NODE_HEIGHT + GRID_GAP),
+          },
+        };
+      })
+    );
+  }, [nodes, setNodes]);
+
   // Keyboard shortcuts
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -471,35 +572,45 @@ function CanvasContent() {
   const getCursorClass = () => {
     switch (interactionMode) {
       case 'pan': return 'cursor-grab active:cursor-grabbing';
-      case 'drag': return 'cursor-move';
+      case 'drag': return 'cursor-move drag-mode';
       case 'select': 
       default: return 'cursor-default';
     }
   };
 
   return (
-    <div ref={canvasContainerRef} className={`w-screen h-screen bg-zinc-950 relative ${getCursorClass()}`}>
-      <ReactFlow
-        nodes={nodes}
-        edges={edges}
-        onNodesChange={handleNodesChange}
-        onEdgesChange={onEdgesChange}
-        onConnect={onConnect}
-        onConnectStart={onConnectStart}
-        onConnectEnd={onConnectEnd}
-        onSelectionChange={onSelectionChange}
-        onMoveEnd={onMoveEnd}
-        nodeTypes={nodeTypes}
-        fitView={!initialStateLoaded}
-        colorMode="dark"
-        minZoom={0.01}
-        maxZoom={10}
-        connectionMode={ConnectionMode.Loose}
-        deleteKeyCode={null}
-        {...interactionProps}
+    <InteractionModeContext.Provider value={{ interactionMode }}>
+      <div ref={canvasContainerRef} className={`w-screen h-screen bg-zinc-950 relative ${getCursorClass()}`}>
+        <ReactFlow
+          nodes={nodes}
+          edges={edges}
+          onNodesChange={handleNodesChange}
+          onEdgesChange={onEdgesChange}
+          onConnect={onConnect}
+          onConnectStart={onConnectStart}
+          onConnectEnd={onConnectEnd}
+          onSelectionChange={onSelectionChange}
+          onMoveEnd={onMoveEnd}
+          onNodeDoubleClick={(_, node) => {
+            setSelectedNode(node);
+            if (!drawerOpen) setDrawerOpen(true);
+          }}
+          nodeTypes={nodeTypes}
+          fitView={!initialStateLoaded}
+          colorMode="dark"
+          minZoom={0.01}
+          maxZoom={10}
+          connectionMode={ConnectionMode.Loose}
+          deleteKeyCode={null}
+          {...interactionProps}
       >
         <Controls className="bg-zinc-800 border-zinc-700 fill-zinc-400" />
-        <MiniMap className="bg-zinc-900 border-zinc-800" nodeColor="#3b82f6" maskColor="rgba(0,0,0,0.6)" />
+        <MiniMap 
+          className="bg-zinc-900 border-zinc-800" 
+          nodeColor="#3b82f6" 
+          maskColor="rgba(0,0,0,0.6)" 
+          style={{ right: drawerOpen ? 288 : 16 }} 
+        />
         <Background gap={20} size={1} color="#333" variant={BackgroundVariant.Dots} />
       </ReactFlow>
       
@@ -512,9 +623,11 @@ function CanvasContent() {
         onFitView={fitView}
         onZoomIn={zoomIn}
         onZoomOut={zoomOut}
+        onTidyUp={tidyUpNodes}
         hasSelection={!!selectedNode || !!selectedEdge}
         interactionMode={interactionMode}
         onInteractionModeChange={setInteractionMode}
+        onOpenCommandPalette={() => setCommandPaletteOpen(true)}
       />
       
       <PropertiesDrawer 
@@ -523,7 +636,25 @@ function CanvasContent() {
         isOpen={drawerOpen}
         onToggle={() => setDrawerOpen(!drawerOpen)}
       />
-    </div>
+
+      <CommandPalette
+        open={commandPaletteOpen}
+        onOpenChange={setCommandPaletteOpen}
+        onAddNode={addNode}
+        onSave={saveCanvas}
+        onOpenWorkspace={openWorkspace}
+        onDeleteSelected={deleteSelected}
+        onDuplicate={duplicateSelected}
+        onFitView={fitView}
+        onZoomIn={zoomIn}
+        onZoomOut={zoomOut}
+        onTidyUp={tidyUpNodes}
+        onInteractionModeChange={setInteractionMode}
+        hasSelection={!!selectedNode || !!selectedEdge}
+        interactionMode={interactionMode}
+      />
+      </div>
+    </InteractionModeContext.Provider>
   );
 }
 

@@ -1,5 +1,7 @@
 import { Handle, Position, NodeResizer, NodeProps, useReactFlow } from '@xyflow/react';
+import { Clock } from 'lucide-react';
 import clsx from 'clsx';
+import { useInteractionMode } from '../../core/InteractionModeContext';
 
 interface TimestampNodeData {
   nodeType?: 'timestamp';
@@ -7,12 +9,24 @@ interface TimestampNodeData {
   datetime?: string; // ISO string
   timezone?: string;
   format?: 'relative' | 'absolute' | 'both';
+  displayMode?: 'single' | 'multi'; // single line or multi-line display
+  fontSize?: number; // font size in pixels
   backgroundColor?: string;
+  backgroundOpacity?: number;
   headerColor?: string;
+  foregroundColor?: string;
   borderColor?: string;
   borderWidth?: number;
   borderRadius?: number;
   showHeader?: boolean;
+  showRelativeTime?: boolean; // show relative time (e.g., "2 days ago")
+  // Text styling
+  fontFamily?: string;
+  fontWeight?: 'normal' | 'bold';
+  fontStyle?: 'normal' | 'italic';
+  // Lock settings
+  positionLocked?: boolean;
+  sizeLocked?: boolean;
   // Configurable display options
   showYear?: boolean;
   showMonth?: boolean;
@@ -31,18 +45,40 @@ type TimestampNodeProps = NodeProps & {
 
 export function TimestampNode({ data, selected, id }: TimestampNodeProps) {
   const { setNodes } = useReactFlow();
+  const { interactionMode } = useInteractionMode();
+  const isDragMode = interactionMode === 'drag';
 
-  const showHeader = data.showHeader ?? true;
-  const format = data.format ?? 'both';
+  const showHeader = data.showHeader ?? false;
+  const format = data.format ?? 'absolute';
+  const displayMode = data.displayMode ?? 'multi';
+  const fontSize = data.fontSize ?? 14;
+  const foregroundColor = data.foregroundColor || '#f59e0b';
+  const showRelativeTime = data.showRelativeTime ?? false;
+  const fontFamily = data.fontFamily || 'inherit';
+  const fontWeight = data.fontWeight || 'normal';
+  const fontStyle = data.fontStyle || 'normal';
 
+  // Parse background color with opacity
   const bgColor = data.backgroundColor || '#1e1e1e';
+  const bgOpacity = (data.backgroundOpacity ?? 100) / 100;
+  
+  // Convert hex to rgba
+  const hexToRgba = (hex: string, alpha: number) => {
+    const r = parseInt(hex.slice(1, 3), 16);
+    const g = parseInt(hex.slice(3, 5), 16);
+    const b = parseInt(hex.slice(5, 7), 16);
+    return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+  };
 
   const nodeStyle: React.CSSProperties = {
     borderColor: data.borderColor || '#f59e0b',
     borderWidth: data.borderWidth ?? 1,
     borderStyle: 'solid',
-    backgroundColor: bgColor,
+    backgroundColor: bgColor.startsWith('#') ? hexToRgba(bgColor, bgOpacity) : bgColor,
     borderRadius: data.borderRadius ?? 8,
+    fontFamily,
+    fontWeight,
+    fontStyle,
   };
 
   const updateData = (updates: Partial<TimestampNodeData>) => {
@@ -89,7 +125,6 @@ export function TimestampNode({ data, selected, id }: TimestampNodeProps) {
   const formatTime = (isoString: string) => {
     try {
       const date = new Date(isoString);
-      const parts: string[] = [];
       
       const showHour = data.showHour !== false;
       const showMinute = data.showMinute !== false;
@@ -140,13 +175,14 @@ export function TimestampNode({ data, selected, id }: TimestampNodeProps) {
   };
 
   const headerBg = data.headerColor || '#252525';
+  const sizeLocked = data.sizeLocked ?? false;
 
   return (
     <>
       <NodeResizer 
-        minWidth={150} 
-        minHeight={60} 
-        isVisible={selected} 
+        minWidth={120} 
+        minHeight={40} 
+        isVisible={selected && !sizeLocked} 
         lineClassName="border-amber-500" 
         handleClassName="h-3 w-3 bg-amber-500 border-2 border-white rounded"
       />
@@ -160,7 +196,7 @@ export function TimestampNode({ data, selected, id }: TimestampNodeProps) {
             className="node-header flex items-center px-2 py-1" 
             style={{ backgroundColor: headerBg }}
           >
-            <span className="text-xs mr-1">🕐</span>
+            <Clock size={12} className="text-amber-400 mr-1 flex-shrink-0" />
             <input
               type="text"
               className="flex-1 text-xs font-medium text-zinc-300 bg-transparent outline-none truncate nodrag"
@@ -171,33 +207,68 @@ export function TimestampNode({ data, selected, id }: TimestampNodeProps) {
           </div>
         )}
         
-        <div className="node-content nodrag p-2 text-center">
+        <div className={clsx(
+          "node-content p-1.5 flex items-center justify-center gap-1.5",
+          displayMode === 'single' ? "flex-row" : "flex-col",
+          !isDragMode && "nodrag"
+        )}>
+          {!showHeader && <Clock size={Math.max(12, fontSize - 2)} className="flex-shrink-0" style={{ color: foregroundColor }} />}
           {data.datetime ? (
-            <div className="space-y-1">
-              {(format === 'absolute' || format === 'both') && (
-                <>
-                  <div className="text-sm font-medium text-amber-400">
-                    {formatDate(data.datetime)}
+            displayMode === 'single' ? (
+              // Single line mode - compact inline display
+              <div className="flex items-center gap-1.5 flex-wrap justify-center" style={{ fontSize: `${fontSize}px`, color: foregroundColor }}>
+                {format !== 'relative' && (
+                  <>
+                    <span className="font-medium whitespace-nowrap">{formatDate(data.datetime)}</span>
+                    {formatTime(data.datetime) && (
+                      <span className="text-zinc-400 whitespace-nowrap" style={{ fontSize: `${Math.max(10, fontSize - 2)}px` }}>
+                        {formatTime(data.datetime)}
+                      </span>
+                    )}
+                  </>
+                )}
+                {showRelativeTime && (
+                  <span className="text-zinc-500 italic whitespace-nowrap" style={{ fontSize: `${Math.max(9, fontSize - 4)}px` }}>
+                    ({getRelativeTime(data.datetime)})
+                  </span>
+                )}
+                {format === 'relative' && (
+                  <span className="whitespace-nowrap">{getRelativeTime(data.datetime)}</span>
+                )}
+              </div>
+            ) : (
+              // Multi-line mode - stacked display
+              <div className="space-y-0.5 text-center">
+                {(format === 'absolute' || format === 'both') && (
+                  <>
+                    <div className="font-medium" style={{ color: foregroundColor, fontSize: `${fontSize}px` }}>
+                      {formatDate(data.datetime)}
+                    </div>
+                    <div className="text-zinc-400" style={{ fontSize: `${Math.max(10, fontSize - 2)}px` }}>
+                      {formatTime(data.datetime)}
+                    </div>
+                  </>
+                )}
+                {format === 'relative' && (
+                  <div style={{ color: foregroundColor, fontSize: `${fontSize}px` }}>
+                    {getRelativeTime(data.datetime)}
                   </div>
-                  <div className="text-xs text-zinc-400">
-                    {formatTime(data.datetime)}
+                )}
+                {showRelativeTime && format !== 'relative' && (
+                  <div className="text-zinc-500 italic" style={{ fontSize: `${Math.max(9, fontSize - 4)}px` }}>
+                    {getRelativeTime(data.datetime)}
                   </div>
-                </>
-              )}
-              {(format === 'relative' || format === 'both') && (
-                <div className="text-xs text-zinc-500 italic">
-                  {getRelativeTime(data.datetime)}
-                </div>
-              )}
-              {data.timezone && (
-                <div className="text-[10px] text-zinc-600">
-                  {data.timezone}
-                </div>
-              )}
-            </div>
+                )}
+                {data.timezone && data.timezone !== 'local' && (
+                  <div className="text-zinc-600" style={{ fontSize: `${Math.max(9, fontSize - 4)}px` }}>
+                    {data.timezone}
+                  </div>
+                )}
+              </div>
+            )
           ) : (
             <div className="text-xs text-zinc-500">
-              No datetime set
+              Set time in properties
             </div>
           )}
         </div>

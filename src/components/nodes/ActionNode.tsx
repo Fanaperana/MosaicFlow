@@ -1,6 +1,8 @@
 import { Handle, Position, NodeResizer, NodeProps, useReactFlow } from '@xyflow/react';
 import { openUrl, openPath, revealItemInDir } from '@tauri-apps/plugin-opener';
+import { Globe, Folder, FileText, FileCode, Zap } from 'lucide-react';
 import clsx from 'clsx';
+import { useInteractionMode } from '../../core/InteractionModeContext';
 
 interface ActionNodeData {
   nodeType?: 'action';
@@ -28,6 +30,8 @@ type ActionNodeProps = NodeProps & {
 
 export function ActionNode({ data, selected, id }: ActionNodeProps) {
   const { setNodes } = useReactFlow();
+  const { interactionMode } = useInteractionMode();
+  const isDragMode = interactionMode === 'drag';
 
   const showHeader = data.showHeader ?? true;
   const actionType = data.actionType || 'command';
@@ -103,12 +107,13 @@ export function ActionNode({ data, selected, id }: ActionNodeProps) {
   };
 
   const getActionIcon = () => {
+    const iconClass = "text-red-400 flex-shrink-0";
     switch (actionType) {
-      case 'url': return '🌐';
-      case 'folder': return '📁';
-      case 'file': return '📄';
-      case 'script': return '📜';
-      default: return '⚡';
+      case 'url': return <Globe size={12} className={iconClass} />;
+      case 'folder': return <Folder size={12} className={iconClass} />;
+      case 'file': return <FileText size={12} className={iconClass} />;
+      case 'script': return <FileCode size={12} className={iconClass} />;
+      default: return <Zap size={12} className={iconClass} />;
     }
   };
 
@@ -134,7 +139,7 @@ export function ActionNode({ data, selected, id }: ActionNodeProps) {
             style={{ backgroundColor: headerBg }}
           >
             <div className="flex items-center gap-1">
-              <span className="text-xs">{getActionIcon()}</span>
+              {getActionIcon()}
               <input
                 type="text"
                 className="flex-1 text-xs font-medium text-zinc-300 bg-transparent outline-none truncate nodrag"
@@ -153,7 +158,7 @@ export function ActionNode({ data, selected, id }: ActionNodeProps) {
           </div>
         )}
         
-        <div className="node-content nodrag p-2 space-y-2">
+        <div className={clsx("node-content p-2 space-y-2", !isDragMode && "nodrag")}>
           {/* Action Type Selector */}
           <div className="flex items-center gap-2">
             <span className="text-[10px] text-zinc-500">Type:</span>

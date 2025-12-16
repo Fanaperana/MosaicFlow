@@ -1,5 +1,7 @@
 import { Handle, Position, NodeResizer, NodeProps, useReactFlow } from '@xyflow/react';
+import { Globe } from 'lucide-react';
 import clsx from 'clsx';
+import { useInteractionMode } from '../../core/InteractionModeContext';
 
 interface DomainNodeData {
   nodeType?: 'domain';
@@ -28,6 +30,8 @@ type DomainNodeProps = NodeProps & {
 
 export function DomainNode({ data, selected, id }: DomainNodeProps) {
   const { setNodes } = useReactFlow();
+  const { interactionMode } = useInteractionMode();
+  const isDragMode = interactionMode === 'drag';
 
   const showHeader = data.showHeader ?? true;
   const nameservers = data.nameservers || [];
@@ -88,7 +92,7 @@ export function DomainNode({ data, selected, id }: DomainNodeProps) {
             style={{ backgroundColor: headerBg }}
           >
             <div className="flex items-center gap-1">
-              <span className="text-xs">🌐</span>
+              <Globe size={12} className="text-violet-400 flex-shrink-0" />
               <span className="text-xs font-medium text-zinc-300">Domain</span>
             </div>
             <div className="flex gap-1">
@@ -110,7 +114,7 @@ export function DomainNode({ data, selected, id }: DomainNodeProps) {
           </div>
         )}
         
-        <div className="node-content nodrag p-2 space-y-1">
+        <div className={clsx("node-content p-2 space-y-1", !isDragMode && "nodrag")}>
           {/* Domain Name */}
           <input
             type="text"

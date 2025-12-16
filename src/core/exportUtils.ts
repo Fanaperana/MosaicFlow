@@ -100,6 +100,42 @@ export async function exportWorkspaceToZip(workspacePath: string, workspaceName:
   }
 }
 
+// CSS for export mode - makes handles appear as small dots
+const EXPORT_STYLES = `
+  .export-mode .react-flow__handle {
+    width: 6px !important;
+    height: 6px !important;
+    min-width: 6px !important;
+    min-height: 6px !important;
+    opacity: 0.5 !important;
+  }
+`;
+
+/**
+ * Add export mode styles to make handles smaller
+ */
+function addExportStyles(): HTMLStyleElement {
+  const styleEl = document.createElement('style');
+  styleEl.id = 'export-mode-styles';
+  styleEl.textContent = EXPORT_STYLES;
+  document.head.appendChild(styleEl);
+  
+  // Add export-mode class to viewport
+  const viewport = document.querySelector('.react-flow__viewport');
+  viewport?.classList.add('export-mode');
+  
+  return styleEl;
+}
+
+/**
+ * Remove export mode styles
+ */
+function removeExportStyles(styleEl: HTMLStyleElement): void {
+  styleEl.remove();
+  const viewport = document.querySelector('.react-flow__viewport');
+  viewport?.classList.remove('export-mode');
+}
+
 /**
  * Export the canvas to PNG
  * Uses html-to-image v1.11.11 (later versions have export bugs)
@@ -108,10 +144,13 @@ export async function exportWorkspaceToZip(workspacePath: string, workspaceName:
 export async function exportCanvasToPng(
   filename: string = 'canvas-export'
 ): Promise<void> {
+  const styleEl = addExportStyles();
+  
   try {
     // Get the ReactFlow viewport element (the one that contains the nodes)
     const viewportEl = document.querySelector('.react-flow__viewport') as HTMLElement;
     if (!viewportEl) {
+      removeExportStyles(styleEl);
       throw new Error('ReactFlow viewport not found');
     }
 
@@ -134,6 +173,9 @@ export async function exportCanvasToPng(
         return true;
       },
     });
+    
+    // Remove export styles after capturing
+    removeExportStyles(styleEl);
 
     // Ask user where to save
     const savePath = await saveDialog({
@@ -156,6 +198,12 @@ export async function exportCanvasToPng(
       console.log('Canvas exported to PNG:', savePath);
     }
   } catch (error) {
+    // Ensure styles are cleaned up even on error
+    const existingStyle = document.getElementById('export-mode-styles');
+    if (existingStyle) existingStyle.remove();
+    const viewport = document.querySelector('.react-flow__viewport');
+    viewport?.classList.remove('export-mode');
+    
     console.error('Failed to export canvas to PNG:', error);
     throw error;
   }
@@ -168,10 +216,13 @@ export async function exportCanvasToPng(
 export async function exportCanvasToSvg(
   filename: string = 'canvas-export'
 ): Promise<void> {
+  const styleEl = addExportStyles();
+  
   try {
     // Get the ReactFlow viewport element
     const viewportEl = document.querySelector('.react-flow__viewport') as HTMLElement;
     if (!viewportEl) {
+      removeExportStyles(styleEl);
       throw new Error('ReactFlow viewport not found');
     }
 
@@ -191,6 +242,9 @@ export async function exportCanvasToSvg(
         return true;
       },
     });
+    
+    // Remove export styles after capturing
+    removeExportStyles(styleEl);
 
     // Ask user where to save
     const savePath = await saveDialog({
@@ -210,6 +264,12 @@ export async function exportCanvasToSvg(
       console.log('Canvas exported to SVG:', savePath);
     }
   } catch (error) {
+    // Ensure styles are cleaned up even on error
+    const existingStyle = document.getElementById('export-mode-styles');
+    if (existingStyle) existingStyle.remove();
+    const viewport = document.querySelector('.react-flow__viewport');
+    viewport?.classList.remove('export-mode');
+    
     console.error('Failed to export canvas to SVG:', error);
     throw error;
   }
@@ -220,9 +280,12 @@ export async function exportCanvasToSvg(
  * Uses 4x resolution for high-quality output
  */
 export async function exportCanvasToClipboard(): Promise<void> {
+  const styleEl = addExportStyles();
+  
   try {
     const viewportEl = document.querySelector('.react-flow__viewport') as HTMLElement;
     if (!viewportEl) {
+      removeExportStyles(styleEl);
       throw new Error('ReactFlow viewport not found');
     }
 
@@ -242,6 +305,9 @@ export async function exportCanvasToClipboard(): Promise<void> {
         return true;
       },
     });
+    
+    // Remove export styles after capturing
+    removeExportStyles(styleEl);
 
     // Convert to blob and copy to clipboard
     const base64Data = dataUrl.split(',')[1];
@@ -258,6 +324,12 @@ export async function exportCanvasToClipboard(): Promise<void> {
     
     console.log('Canvas copied to clipboard');
   } catch (error) {
+    // Ensure styles are cleaned up even on error
+    const existingStyle = document.getElementById('export-mode-styles');
+    if (existingStyle) existingStyle.remove();
+    const viewport = document.querySelector('.react-flow__viewport');
+    viewport?.classList.remove('export-mode');
+    
     console.error('Failed to copy canvas to clipboard:', error);
     throw error;
   }

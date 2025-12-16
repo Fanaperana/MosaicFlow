@@ -1,5 +1,7 @@
 import { Handle, Position, NodeResizer, NodeProps, useReactFlow } from '@xyflow/react';
+import { User, Link as LinkIcon, Twitter, Facebook, Instagram, Linkedin, Send, Github, MessageSquare, Music, Mail, Phone } from 'lucide-react';
 import clsx from 'clsx';
+import { useInteractionMode } from '../../core/InteractionModeContext';
 
 interface PersonNodeData {
   nodeType?: 'person';
@@ -26,6 +28,8 @@ type PersonNodeProps = NodeProps & {
 
 export function PersonNode({ data, selected, id }: PersonNodeProps) {
   const { setNodes } = useReactFlow();
+  const { interactionMode } = useInteractionMode();
+  const isDragMode = interactionMode === 'drag';
 
   const showHeader = data.showHeader ?? true;
   const aliases = data.aliases || [];
@@ -54,16 +58,17 @@ export function PersonNode({ data, selected, id }: PersonNodeProps) {
 
   const getSocialIcon = (platform: string) => {
     const p = platform.toLowerCase();
-    if (p.includes('twitter') || p.includes('x')) return '𝕏';
-    if (p.includes('facebook')) return '📘';
-    if (p.includes('instagram')) return '📸';
-    if (p.includes('linkedin')) return '💼';
-    if (p.includes('telegram')) return '✈️';
-    if (p.includes('discord')) return '🎮';
-    if (p.includes('github')) return '🐙';
-    if (p.includes('reddit')) return '🤖';
-    if (p.includes('tiktok')) return '🎵';
-    return '🔗';
+    const iconClass = "text-green-400";
+    if (p.includes('twitter') || p.includes('x')) return <Twitter size={10} className={iconClass} />;
+    if (p.includes('facebook')) return <Facebook size={10} className={iconClass} />;
+    if (p.includes('instagram')) return <Instagram size={10} className={iconClass} />;
+    if (p.includes('linkedin')) return <Linkedin size={10} className={iconClass} />;
+    if (p.includes('telegram')) return <Send size={10} className={iconClass} />;
+    if (p.includes('discord')) return <MessageSquare size={10} className={iconClass} />;
+    if (p.includes('github')) return <Github size={10} className={iconClass} />;
+    if (p.includes('reddit')) return <MessageSquare size={10} className={iconClass} />;
+    if (p.includes('tiktok')) return <Music size={10} className={iconClass} />;
+    return <LinkIcon size={10} className={iconClass} />;
   };
 
   const headerBg = data.headerColor || '#252525';
@@ -87,19 +92,19 @@ export function PersonNode({ data, selected, id }: PersonNodeProps) {
             className="node-header flex items-center px-2 py-1" 
             style={{ backgroundColor: headerBg }}
           >
-            <span className="text-xs mr-1">👤</span>
+            <User size={12} className="text-green-400 mr-1 flex-shrink-0" />
             <span className="text-xs font-medium text-zinc-300">Person of Interest</span>
           </div>
         )}
         
-        <div className="node-content nodrag p-2 space-y-2">
+        <div className={clsx("node-content p-2 space-y-2", !isDragMode && "nodrag")}>
           {/* Avatar and Name */}
           <div className="flex items-center gap-2">
             <div className="w-10 h-10 rounded-full bg-zinc-700 flex items-center justify-center overflow-hidden">
               {data.avatarPath ? (
                 <img src={data.avatarPath} alt="" className="w-full h-full object-cover" />
               ) : (
-                <span className="text-lg">👤</span>
+                <User size={20} className="text-zinc-400" />
               )}
             </div>
             <div className="flex-1">
@@ -124,13 +129,13 @@ export function PersonNode({ data, selected, id }: PersonNodeProps) {
             <div className="space-y-0.5 text-xs">
               {data.email && (
                 <div className="flex items-center gap-1 text-zinc-400">
-                  <span>📧</span>
+                  <Mail size={12} className="flex-shrink-0" />
                   <span className="truncate">{data.email}</span>
                 </div>
               )}
               {data.phone && (
                 <div className="flex items-center gap-1 text-zinc-400">
-                  <span>📱</span>
+                  <Phone size={12} className="flex-shrink-0" />
                   <span>{data.phone}</span>
                 </div>
               )}

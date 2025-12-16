@@ -31,6 +31,8 @@ import {
   MousePointer2,
   Hand,
   Move,
+  LayoutGrid,
+  Command,
 } from 'lucide-react';
 import clsx from 'clsx';
 import { useState } from 'react';
@@ -43,6 +45,7 @@ import {
   exportCanvasToClipboard,
   exportVisibleAreaToPng 
 } from '../core/exportUtils';
+import { Tooltip, TooltipContent, TooltipTrigger, TooltipProvider } from './ui/tooltip';
 
 type ToolbarProps = {
   currentPath: string | null;
@@ -53,9 +56,11 @@ type ToolbarProps = {
   onFitView: () => void;
   onZoomIn: () => void;
   onZoomOut: () => void;
+  onTidyUp: () => void;
   hasSelection: boolean;
   interactionMode: InteractionMode;
   onInteractionModeChange: (mode: InteractionMode) => void;
+  onOpenCommandPalette: () => void;
 };
 
 export function Toolbar({
@@ -67,9 +72,11 @@ export function Toolbar({
   onFitView,
   onZoomIn,
   onZoomOut,
+  onTidyUp,
   hasSelection,
   interactionMode,
   onInteractionModeChange,
+  onOpenCommandPalette,
 }: ToolbarProps) {
   const [showAddMenu, setShowAddMenu] = useState(false);
   const [showExportMenu, setShowExportMenu] = useState(false);
@@ -161,7 +168,18 @@ export function Toolbar({
   };
 
   return (
+    <TooltipProvider delayDuration={200}>
     <div className="absolute top-4 left-1/2 -translate-x-1/2 z-50 flex items-center gap-1 p-1.5 bg-zinc-900/95 backdrop-blur-sm rounded-lg border border-zinc-700/50 shadow-xl">
+      {/* Command Palette */}
+      <div className="flex items-center pr-2 border-r border-zinc-700">
+        <ToolbarButton 
+          onClick={onOpenCommandPalette} 
+          title="Command Palette (⌘K)"
+        >
+          <Command size={18} />
+        </ToolbarButton>
+      </div>
+
       {/* Interaction Mode */}
       <div className="flex items-center gap-0.5 pr-2 border-r border-zinc-700">
         <ToolbarButton 
@@ -212,7 +230,7 @@ export function Toolbar({
               className="fixed inset-0 z-40" 
               onClick={() => setShowAddMenu(false)} 
             />
-            <div className="absolute top-full left-0 mt-2 bg-zinc-800 border border-zinc-700 rounded-lg shadow-xl p-1 min-w-[180px] max-h-[400px] overflow-y-auto z-50">
+            <div className="absolute top-full left-0 mt-2 bg-zinc-800 border border-zinc-700 rounded-lg shadow-xl p-1 min-w-[240px] max-h-[500px] overflow-y-auto z-50">
               <div className="text-[10px] text-zinc-500 px-3 py-1 uppercase tracking-wider">Basic</div>
               <AddMenuItem 
                 icon={<FileText size={16} />} 
@@ -371,6 +389,9 @@ export function Toolbar({
         <ToolbarButton onClick={onFitView} title="Fit View (F)">
           <Maximize size={18} />
         </ToolbarButton>
+        <ToolbarButton onClick={onTidyUp} title="Tidy Up Nodes">
+          <LayoutGrid size={18} />
+        </ToolbarButton>
       </div>
 
       {/* Export Operations */}
@@ -438,6 +459,7 @@ export function Toolbar({
         </div>
       )}
     </div>
+    </TooltipProvider>
   );
 }
 
@@ -452,20 +474,26 @@ type ToolbarButtonProps = {
 
 function ToolbarButton({ onClick, title, children, disabled, variant = 'default', active }: ToolbarButtonProps) {
   return (
-    <button
-      onClick={onClick}
-      title={title}
-      disabled={disabled}
-      className={clsx(
-        "p-2 rounded-md transition-colors",
-        disabled && "opacity-40 cursor-not-allowed",
-        active && "bg-blue-600/30 text-blue-400",
-        !disabled && !active && variant === 'default' && "text-zinc-400 hover:text-white hover:bg-zinc-700/50",
-        !disabled && !active && variant === 'danger' && "text-zinc-400 hover:text-red-400 hover:bg-red-900/30"
-      )}
-    >
-      {children}
-    </button>
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <button
+          onClick={onClick}
+          disabled={disabled}
+          className={clsx(
+            "p-2 rounded-md transition-colors",
+            disabled && "opacity-40 cursor-not-allowed",
+            active && "bg-blue-600/30 text-blue-400",
+            !disabled && !active && variant === 'default' && "text-zinc-400 hover:text-white hover:bg-zinc-700/50",
+            !disabled && !active && variant === 'danger' && "text-zinc-400 hover:text-red-400 hover:bg-red-900/30"
+          )}
+        >
+          {children}
+        </button>
+      </TooltipTrigger>
+      <TooltipContent side="bottom" className="text-xs">
+        {title}
+      </TooltipContent>
+    </Tooltip>
   );
 }
 

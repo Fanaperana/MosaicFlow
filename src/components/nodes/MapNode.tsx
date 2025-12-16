@@ -1,5 +1,7 @@
 import { Handle, Position, NodeResizer, NodeProps, useReactFlow } from '@xyflow/react';
+import { MapPin, ExternalLink, Map } from 'lucide-react';
 import clsx from 'clsx';
+import { useInteractionMode } from '../../core/InteractionModeContext';
 
 interface MapNodeData {
   nodeType?: 'map';
@@ -24,6 +26,8 @@ type MapNodeProps = NodeProps & {
 
 export function MapNode({ data, selected, id }: MapNodeProps) {
   const { setNodes } = useReactFlow();
+  const { interactionMode } = useInteractionMode();
+  const isDragMode = interactionMode === 'drag';
 
   const showHeader = data.showHeader ?? true;
   const lat = data.latitude ?? 0;
@@ -94,7 +98,7 @@ export function MapNode({ data, selected, id }: MapNodeProps) {
             style={{ backgroundColor: headerBg }}
           >
             <div className="flex items-center gap-1">
-              <span className="text-xs">📍</span>
+              <MapPin size={12} className="text-teal-400 flex-shrink-0" />
               <input
                 type="text"
                 className="flex-1 text-xs font-medium text-zinc-300 bg-transparent outline-none truncate nodrag"
@@ -109,13 +113,13 @@ export function MapNode({ data, selected, id }: MapNodeProps) {
                 onClick={openInMaps}
                 title="Open in maps"
               >
-                ↗
+                <ExternalLink size={12} />
               </button>
             )}
           </div>
         )}
         
-        <div className="node-content nodrag p-1 flex-1 min-h-[150px]">
+        <div className={clsx("node-content p-1 flex-1 min-h-[150px]", !isDragMode && "nodrag")}>
           {mapUrl ? (
             <iframe
               src={mapUrl}
@@ -125,7 +129,7 @@ export function MapNode({ data, selected, id }: MapNodeProps) {
             />
           ) : (
             <div className="flex flex-col items-center justify-center text-zinc-500 p-4 h-full">
-              <span className="text-3xl mb-2">🗺️</span>
+              <Map size={32} className="text-zinc-400 mb-2" />
               <span className="text-xs text-center">No location set.<br/>Set coordinates in properties.</span>
             </div>
           )}

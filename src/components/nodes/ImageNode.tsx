@@ -3,7 +3,9 @@ import { Handle, Position, NodeResizer, NodeProps, useReactFlow } from '@xyflow/
 import { convertFileSrc } from '@tauri-apps/api/core';
 import { open } from '@tauri-apps/plugin-dialog';
 import { listen } from '@tauri-apps/api/event';
+import { Image as ImageIcon } from 'lucide-react';
 import clsx from 'clsx';
+import { useInteractionMode } from '../../core/InteractionModeContext';
 
 interface ImageNodeData {
   nodeType?: 'image';
@@ -30,6 +32,8 @@ export function ImageNode({ data, selected, id }: ImageNodeProps) {
   const { setNodes } = useReactFlow();
   const [imageSrc, setImageSrc] = useState<string>('');
   const [isDragOver, setIsDragOver] = useState(false);
+  const { interactionMode } = useInteractionMode();
+  const isDragMode = interactionMode === 'drag';
 
   const showHeader = data.showHeader ?? true;
   const objectFit = data.objectFit ?? 'contain';
@@ -195,7 +199,7 @@ export function ImageNode({ data, selected, id }: ImageNodeProps) {
             className="node-header flex items-center px-2 py-1" 
             style={{ backgroundColor: headerBg }}
           >
-            <span className="text-xs text-green-400 mr-1">🖼</span>
+            <ImageIcon size={12} className="text-green-400 mr-1 flex-shrink-0" />
             <input
               type="text"
               className="flex-1 text-xs font-medium text-zinc-300 bg-transparent outline-none truncate nodrag"
@@ -206,7 +210,7 @@ export function ImageNode({ data, selected, id }: ImageNodeProps) {
           </div>
         )}
         
-        <div className="node-content nodrag p-1 flex-1 flex items-center justify-center min-h-[100px]">
+        <div className={clsx("node-content p-1 flex-1 flex items-center justify-center min-h-[100px]", !isDragMode && "nodrag")}>
           {hasImage && imageSrc ? (
             <img 
               src={imageSrc}
@@ -228,7 +232,7 @@ export function ImageNode({ data, selected, id }: ImageNodeProps) {
               )}
               onClick={handlePickImage}
             >
-              <span className="text-3xl mb-2">🖼</span>
+              <ImageIcon size={32} className="text-zinc-400 mb-2" />
               <span className="text-xs text-center text-zinc-400">
                 Drop image here<br/>
                 or click to browse

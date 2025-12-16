@@ -1,5 +1,7 @@
 import { Handle, Position, NodeResizer, NodeProps, useReactFlow } from '@xyflow/react';
+import { Globe } from 'lucide-react';
 import clsx from 'clsx';
+import { useInteractionMode } from '../../core/InteractionModeContext';
 
 interface RouterNodeData {
   nodeType?: 'router';
@@ -24,6 +26,8 @@ type RouterNodeProps = NodeProps & {
 
 export function RouterNode({ data, selected, id }: RouterNodeProps) {
   const { setNodes } = useReactFlow();
+  const { interactionMode } = useInteractionMode();
+  const isDragMode = interactionMode === 'drag';
 
   const showHeader = data.showHeader ?? true;
 
@@ -69,7 +73,7 @@ export function RouterNode({ data, selected, id }: RouterNodeProps) {
             className="node-header flex items-center px-2 py-1" 
             style={{ backgroundColor: headerBg }}
           >
-            <span className="text-xs mr-1">🌐</span>
+            <Globe size={12} className="text-cyan-400 mr-1 flex-shrink-0" />
             <input
               type="text"
               className="flex-1 text-xs font-medium text-zinc-300 bg-transparent outline-none truncate nodrag"
@@ -80,7 +84,7 @@ export function RouterNode({ data, selected, id }: RouterNodeProps) {
           </div>
         )}
         
-        <div className="node-content nodrag p-2 space-y-1">
+        <div className={clsx("node-content p-2 space-y-1", !isDragMode && "nodrag")}>
           {/* IP Address */}
           <div className="flex items-center gap-2">
             <span className="text-[10px] text-zinc-500 w-8">IP:</span>

@@ -3,6 +3,7 @@ import { Handle, Position, NodeResizer, NodeProps, useReactFlow } from '@xyflow/
 import ReactMarkdown from 'react-markdown';
 import clsx from 'clsx';
 import { NodeData } from '../../types';
+import { useInteractionMode } from '../../core/InteractionModeContext';
 
 type CardNodeProps = NodeProps & {
   data: NodeData;
@@ -13,6 +14,8 @@ export function CardNode({ data, selected, id }: CardNodeProps) {
   const [localContent, setLocalContent] = useState(data.content || '');
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const { setNodes } = useReactFlow();
+  const { interactionMode } = useInteractionMode();
+  const isDragMode = interactionMode === 'drag';
 
   const showHeader = data.showHeader ?? true;
   const viewMode = data.viewMode ?? 'preview';
@@ -71,7 +74,7 @@ export function CardNode({ data, selected, id }: CardNodeProps) {
           </div>
         )}
         
-        <div className={clsx("card-content nodrag", !showHeader && "pt-2")}>
+        <div className={clsx("card-content", !showHeader && "pt-2", !isDragMode && "nodrag")}>
           {isEditing ? (
             <textarea
               ref={textareaRef}

@@ -1,5 +1,7 @@
 import { Handle, Position, NodeResizer, NodeProps, useReactFlow } from '@xyflow/react';
+import { Camera } from 'lucide-react';
 import clsx from 'clsx';
+import { useInteractionMode } from '../../core/InteractionModeContext';
 
 interface SnapshotNodeData {
   nodeType?: 'snapshot';
@@ -24,6 +26,8 @@ type SnapshotNodeProps = NodeProps & {
 
 export function SnapshotNode({ data, selected, id }: SnapshotNodeProps) {
   const { setNodes } = useReactFlow();
+  const { interactionMode } = useInteractionMode();
+  const isDragMode = interactionMode === 'drag';
 
   const showHeader = data.showHeader ?? true;
 
@@ -82,7 +86,7 @@ export function SnapshotNode({ data, selected, id }: SnapshotNodeProps) {
             style={{ backgroundColor: headerBg }}
           >
             <div className="flex items-center gap-1 flex-1">
-              <span className="text-xs">📸</span>
+              <Camera size={12} className="text-purple-400 flex-shrink-0" />
               <input
                 type="text"
                 className="flex-1 text-xs font-medium text-zinc-300 bg-transparent outline-none truncate nodrag"
@@ -110,7 +114,7 @@ export function SnapshotNode({ data, selected, id }: SnapshotNodeProps) {
           </div>
         )}
         
-        <div className="node-content nodrag p-1 flex-1 min-h-[100px]">
+        <div className={clsx("node-content p-1 flex-1 min-h-[100px]", !isDragMode && "nodrag")}>
           {data.screenshotPath ? (
             <img 
               src={data.screenshotPath}
@@ -120,7 +124,7 @@ export function SnapshotNode({ data, selected, id }: SnapshotNodeProps) {
             />
           ) : (
             <div className="flex flex-col items-center justify-center text-zinc-500 p-4 h-full">
-              <span className="text-3xl mb-2">📸</span>
+              <Camera size={32} className="text-zinc-400 mb-2" />
               <span className="text-xs text-center">No screenshot.<br/>Add via properties.</span>
             </div>
           )}

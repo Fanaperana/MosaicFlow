@@ -1,5 +1,7 @@
 import { Handle, Position, NodeResizer, NodeProps, useReactFlow } from '@xyflow/react';
+import { Twitter, Facebook, Instagram, Linkedin, MessageSquare, Send, Smartphone, User, Archive, ExternalLink, Heart, Repeat2, MessageCircle } from 'lucide-react';
 import clsx from 'clsx';
+import { useInteractionMode } from '../../core/InteractionModeContext';
 
 interface SocialPostNodeData {
   nodeType?: 'socialpost';
@@ -30,6 +32,8 @@ type SocialPostNodeProps = NodeProps & {
 
 export function SocialPostNode({ data, selected, id }: SocialPostNodeProps) {
   const { setNodes } = useReactFlow();
+  const { interactionMode } = useInteractionMode();
+  const isDragMode = interactionMode === 'drag';
 
   const showHeader = data.showHeader ?? true;
   const platform = data.platform || 'twitter';
@@ -68,14 +72,15 @@ export function SocialPostNode({ data, selected, id }: SocialPostNodeProps) {
   };
 
   const getPlatformIcon = () => {
+    const color = getPlatformColor();
     switch (platform) {
-      case 'twitter': return '𝕏';
-      case 'facebook': return '📘';
-      case 'instagram': return '📸';
-      case 'linkedin': return '💼';
-      case 'reddit': return '🤖';
-      case 'telegram': return '✈️';
-      default: return '📱';
+      case 'twitter': return <Twitter size={12} style={{ color }} />;
+      case 'facebook': return <Facebook size={12} style={{ color }} />;
+      case 'instagram': return <Instagram size={12} style={{ color }} />;
+      case 'linkedin': return <Linkedin size={12} style={{ color }} />;
+      case 'reddit': return <MessageSquare size={12} style={{ color }} />;
+      case 'telegram': return <Send size={12} style={{ color }} />;
+      default: return <Smartphone size={12} style={{ color }} />;
     }
   };
 
@@ -114,7 +119,7 @@ export function SocialPostNode({ data, selected, id }: SocialPostNodeProps) {
             style={{ backgroundColor: headerBg }}
           >
             <div className="flex items-center gap-1">
-              <span className="text-xs">{getPlatformIcon()}</span>
+              {getPlatformIcon()}
               <select
                 className="text-[10px] bg-zinc-800 text-zinc-300 px-1 rounded border border-zinc-700 outline-none nodrag"
                 value={platform}
@@ -131,25 +136,25 @@ export function SocialPostNode({ data, selected, id }: SocialPostNodeProps) {
             </div>
             <div className="flex items-center gap-1">
               {data.isArchived && (
-                <span className="text-[10px] text-green-400" title="Archived">📥</span>
+                <Archive size={10} className="text-green-400" title="Archived" />
               )}
               {data.postUrl && (
                 <button 
                   className="text-xs text-sky-400 hover:text-sky-300"
                   onClick={openPost}
                 >
-                  ↗
+                  <ExternalLink size={12} />
                 </button>
               )}
             </div>
           </div>
         )}
         
-        <div className="node-content nodrag p-2 space-y-2">
+        <div className={clsx("node-content p-2 space-y-2", !isDragMode && "nodrag")}>
           {/* Author */}
           <div className="flex items-center gap-2">
             <div className="w-8 h-8 rounded-full bg-zinc-700 flex items-center justify-center">
-              <span className="text-sm">👤</span>
+              <User size={16} className="text-zinc-400" />
             </div>
             <div className="flex-1">
               <input
@@ -188,9 +193,9 @@ export function SocialPostNode({ data, selected, id }: SocialPostNodeProps) {
           {/* Stats */}
           <div className="flex items-center justify-between text-[10px] text-zinc-500 pt-1 border-t border-zinc-700">
             <div className="flex gap-3">
-              <span>❤️ {formatNumber(data.likes)}</span>
-              <span>🔁 {formatNumber(data.shares)}</span>
-              <span>💬 {formatNumber(data.comments)}</span>
+              <span className="flex items-center gap-0.5"><Heart size={10} /> {formatNumber(data.likes)}</span>
+              <span className="flex items-center gap-0.5"><Repeat2 size={10} /> {formatNumber(data.shares)}</span>
+              <span className="flex items-center gap-0.5"><MessageCircle size={10} /> {formatNumber(data.comments)}</span>
             </div>
             {data.postedAt && (
               <span>{new Date(data.postedAt).toLocaleDateString()}</span>
