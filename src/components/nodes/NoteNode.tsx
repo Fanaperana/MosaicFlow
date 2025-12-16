@@ -1,0 +1,181 @@
+import { useState, useRef, useEffect } from 'react';
+import { Handle, Position, NodeResizer, NodeProps, useReactFlow } from '@xyflow/react';
+import ReactMarkdown from 'react-markdown';
+import { convertFileSrc } from '@tauri-apps/api/core';
+import clsx from 'clsx';
+
+// Node data type used by React Flow
+interface NoteNodeData {
+  nodeType?: 'note';
+  title?: string;
+  content?: string;
+  backgroundColor?: string;
+  headerColor?: string;
+  borderColor?: string;
+  borderWidth?: number;
+  borderStyle?: string;
+  borderRadius?: number;
+  showHeader?: boolean;
+  viewMode?: 'edit' | 'preview';
+}
+
+type NoteNodeProps = NodeProps & {
+  data: NoteNodeData;
+  selected?: boolean;
+};
+
+export function NoteNode({ data, selected, id }: NoteNodeProps) {
+  const [localContent, setLocalContent] = useState(data.content || '');
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const { setNodes } = useReactFlow();
+
+  const showHeader = data.showHeader ?? true;
+  const viewMode = data.viewMode ?? 'preview';
+  const isEditing = viewMode === 'edit';
+
+  useEffect(() => {
+    setLocalContent(data.content || '');
+  }, [data.content]);
+
+  useEffect(() => {
+    if (isEditing && textareaRef.current) {
+      textareaRef.current.focus();
+    }
+  }, [isEditing]);
+
+  const updateContent = (newContent: string) => {
+    setLocalContent(newContent);
+    setNodes((nodes) =>
+      nodes.map((n) => {
+        if (n.id === id) {
+          return { ...n, data: { ...n.data, content: newContent } };
+        }
+        return n;
+      })
+    );
+  };
+
+  const toggleEditMode = () => {
+    setNodes((nodes) =>
+      nodes.map((n) => {
+        if (n.id === id) {
+          return { 
+            ...n, 
+            data: { 
+              ...n.data, 
+              viewMode: isEditing ? 'preview' : 'edit' 
+            } 
+          };
+        }
+        return n;
+      })
+    );
+  };
+
+  const bgColor = data.backgroundColor || '#1e1e1e';
+  const bdrColor = data.borderColor || bgColor || '#333';
+
+  const nodeStyle: React.CSSProperties = {
+    borderColor: bdrColor,
+    borderWidth: data.borderWidth ?? 1,
+    borderStyle: (data.borderStyle as React.CSSProperties['borderStyle']) || 'solid',
+    backgroundColor: bgColor,
+    borderRadius: data.borderRadius ?? 8,
+  };
+
+  const headerBg = data.headerColor || bgColor || '#252525';
+
+  return (
+    <>
+      <NodeResizer 
+        minWidth={200} 
+        minHeight={100} 
+        isVisible={selected} 
+        lineClassName="border-blue-500" 
+        handleClassName="h-3 w-3 bg-blue-500 border-2 border-white rounded"
+      />
+      
+      <div 
+        className={clsx("note-node", selected && "selected")} 
+        style={nodeStyle}
+      >
+        {showHeader && (
+          <div 
+            className="node-header flex items-center justify-between px-2 py-1" 
+            style={{ backgroundColor: headerBg }}
+          >
+            <span className="text-xs font-medium text-zinc-300 truncate flex-1">
+              {data.title || 'Note'}
+            </span>
+            <button 
+              className="text-xs text-zinc-400 hover:text-white px-1"
+              onClick={toggleEditMode}
+            >
+              {isEditing ? '✓' : '✎'}
+            </button>
+          </div>
+        )}
+        
+        <div className={clsx("node-content nodrag p-2 overflow-auto", !showHeader && "pt-2")}>
+          {isEditing ? (
+            <textarea
+              ref={textareaRef}
+              className="w-full h-full min-h-[80px] bg-transparent text-zinc-200 text-sm resize-none outline-none font-mono"
+              value={localContent}
+              onChange={(e) => updateContent(e.target.value)}
+              placeholder="Write markdown here..."
+            />
+          ) : (
+            <div 
+              className="prose prose-sm prose-invert max-w-none"
+              onDoubleClick={toggleEditMode}
+            >
+              <ReactMarkdown 
+                components={{
+                  a: ({ ...props}) => (
+                    <a 
+                      {...props} 
+                      target="_blank" 
+                      rel="noopener noreferrer" 
+                      onClick={(e) => e.stopPropagation()} 
+                      className="text-blue-400 hover:text-blue-300"
+                    />
+                  ),
+                  img: ({ src, alt, ...props }) => {
+                    // Convert local file paths to asset URLs for Tauri
+                    let imageSrc = src || '';
+                    if (imageSrc && !imageSrc.startsWith('http') && !imageSrc.startsWith('data:') && !imageSrc.startsWith('asset://')) {
+                      // It's a local file path, convert it
+                      imageSrc = convertFileSrc(imageSrc);
+                    }
+                    return (
+                      <img 
+                        {...props}
+                        src={imageSrc}
+                        alt={alt || 'Image'}
+                        className="max-w-full h-auto rounded"
+                        draggable={false}
+                        onError={(e) => {
+                          // Fallback for broken images
+                          (e.target as HTMLImageElement).style.display = 'none';
+                        }}
+                      />
+                    );
+                  }
+                }}
+              >
+                {localContent || '*Double click to edit*'}
+              </ReactMarkdown>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Handles - all work as both source and target */}
+      <Handle id="top" type="source" position={Position.Top} className="!w-3 !h-3 !bg-zinc-600 hover:!bg-blue-500" />
+      <Handle id="bottom" type="source" position={Position.Bottom} className="!w-3 !h-3 !bg-zinc-600 hover:!bg-blue-500" />
+      <Handle id="left" type="source" position={Position.Left} className="!w-3 !h-3 !bg-zinc-600 hover:!bg-blue-500" />
+      <Handle id="right" type="source" position={Position.Right} className="!w-3 !h-3 !bg-zinc-600 hover:!bg-blue-500" />
+    </>
+  );
+}
