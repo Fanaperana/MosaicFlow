@@ -262,7 +262,7 @@ export function Toolbar({
               />
               
               <div className="border-t border-zinc-700 my-1" />
-              <div className="text-[10px] text-zinc-500 px-3 py-1 uppercase tracking-wider">OSINT</div>
+              <div className="text-[10px] text-zinc-500 px-3 py-1 uppercase tracking-wider">Research</div>
               <AddMenuItem 
                 icon={<User size={16} />} 
                 label="Person" 

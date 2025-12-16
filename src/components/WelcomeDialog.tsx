@@ -22,7 +22,7 @@ export function WelcomeDialog() {
         {/* Logo and Title */}
         <div className="text-center mb-8">
           <div className="text-6xl mb-4">🔍</div>
-          <h1 className="text-3xl font-bold text-white mb-2">OSINT Draw</h1>
+          <h1 className="text-3xl font-bold text-white mb-2">MosaicFlow</h1>
           <p className="text-zinc-400">
             Create visual investigations with an infinite canvas
           </p>
@@ -95,7 +95,7 @@ export function WelcomeDialog() {
                       New Workspace
                     </h3>
                     <p className="text-sm text-zinc-500">
-                      Start a fresh OSINT investigation
+                      Start a new canvas workspace
                     </p>
                   </div>
                 </div>

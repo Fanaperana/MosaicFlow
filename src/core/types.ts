@@ -1,4 +1,4 @@
-// Core types for the OSINT Draw application
+// Core types for the MosaicFlow application
 
 export type NodeType = 
   | 'note' 

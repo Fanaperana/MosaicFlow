@@ -36,7 +36,7 @@ const getInitialNodes = (): Node[] => [
     data: { 
       nodeType: 'note' as NodeType,
       title: 'Welcome',
-      content: '# Welcome to OSINT Draw\n\nDouble click to edit this card.\n\nYou can add images, links, and more.',
+      content: '# Welcome to MosaicFlow\n\nDouble click to edit this card.\n\nYou can add images, links, and more.',
       backgroundColor: '#1e1e1e',
       borderColor: '#3b82f6',
       showHeader: true,

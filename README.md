@@ -1,14 +1,16 @@
-# OSINT Draw
+# MosaicFlow
 
-A powerful, infinite canvas for OSINT investigations and note-taking, built with Tauri v2 and React.
+A powerful, infinite canvas for visual thinking, research, and knowledge mapping. Perfect for OSINT investigations, academic research, project planning, or organizing complex information — built with Tauri v2 and React.
 
 ## Features
 
-- **Infinite Canvas**: Zoom and pan freely to organize your investigations.
-- **Rich Node Types**: 18+ specialized node types for OSINT workflows.
+- **Infinite Canvas**: Zoom and pan freely to organize your ideas and research.
+- **Rich Node Types**: 18+ specialized node types for diverse workflows.
 - **Real-time Saving**: Automatically saves your work to a local workspace folder.
 - **Curved Connections**: Connect nodes with smooth, curved edges.
-- **Dark Mode**: Optimized for long investigation sessions.
+- **Export Options**: Export your canvas to PNG, SVG, or ZIP for sharing.
+- **Interaction Modes**: Switch between select, pan, and move modes.
+- **Dark Mode**: Optimized for extended work sessions.
 - **Fast & Lightweight**: Built on Rust and React.
 
 ## Node Types
@@ -20,7 +22,7 @@ A powerful, infinite canvas for OSINT investigations and note-taking, built with
 - **Link**: Store and preview URLs with metadata
 - **Group**: Organize related nodes together
 
-### OSINT Nodes
+### OSINT & Research Nodes
 
 - **Person**: Track individuals with aliases, contact info, and social media profiles
 - **Organization**: Document companies, government entities, NGOs, and groups
@@ -91,7 +93,7 @@ A powerful, infinite canvas for OSINT investigations and note-taking, built with
 
 ## Workspace Structure
 
-When you create a workspace, OSINT Draw creates a folder structure:
+When you create a workspace, MosaicFlow creates a folder structure:
 
 ```text
 my-investigation/
