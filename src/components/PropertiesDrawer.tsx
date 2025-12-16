@@ -34,6 +34,7 @@ interface AnyNodeData {
   borderWidth?: number;
   showHeader?: boolean;
   viewMode?: 'edit' | 'preview' | 'markdown';
+  imagePath?: string;
   [key: string]: unknown;
 }
 
@@ -400,6 +401,46 @@ export function PropertiesDrawer({ selectedNode, selectedEdge, isOpen, onToggle 
                   </button>
                 </div>
               </div>
+
+              {/* Image Node Specific Properties */}
+              {(selectedNode.data as AnyNodeData).nodeType === 'image' && (
+                <div className="pt-2 border-t border-zinc-800">
+                  <label className="flex items-center gap-2 text-xs font-medium mb-1.5 text-zinc-400 uppercase tracking-wide">
+                    <ImageIcon size={12} /> Image Source
+                  </label>
+                  <div className="space-y-2">
+                    <button 
+                      onClick={async () => {
+                        try {
+                          const file = await open({
+                            multiple: false,
+                            filters: [{
+                              name: 'Images',
+                              extensions: ['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'svg']
+                            }]
+                          });
+                          if (file) {
+                            updateNode({ imagePath: file });
+                          }
+                        } catch (err) {
+                          console.error('Failed to pick image:', err);
+                        }
+                      }}
+                      className="w-full flex items-center justify-center gap-2 bg-green-600 hover:bg-green-500 p-2 rounded text-xs font-medium"
+                    >
+                      <ImageIcon size={14} /> Choose Image File
+                    </button>
+                    {(selectedNode.data as AnyNodeData).imagePath && (
+                      <div className="text-xs text-zinc-500 truncate p-2 bg-zinc-800 rounded">
+                        {String((selectedNode.data as AnyNodeData).imagePath).split(/[/\\]/).pop() || 'Unknown file'}
+                      </div>
+                    )}
+                    <p className="text-[10px] text-zinc-600">
+                      Tip: You can also drag & drop an image directly onto the node
+                    </p>
+                  </div>
+                </div>
+              )}
             </div>
           )}
 

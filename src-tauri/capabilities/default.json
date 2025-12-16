@@ -20,6 +20,7 @@
     "fs:allow-copy-file",
     "fs:allow-read-dir",
     "fs:allow-rename",
+    "fs:allow-write-file",
     {
       "identifier": "fs:scope",
       "allow": [
@@ -30,6 +31,7 @@
         "$APPDATA/**",
         "$LOCALAPPDATA/**",
         "$TEMP/**",
+        "$RESOURCE/**",
         "**"
       ]
     },

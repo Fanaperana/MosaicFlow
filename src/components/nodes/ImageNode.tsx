@@ -1,6 +1,8 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { Handle, Position, NodeResizer, NodeProps, useReactFlow } from '@xyflow/react';
 import { convertFileSrc } from '@tauri-apps/api/core';
+import { open } from '@tauri-apps/plugin-dialog';
+import { listen } from '@tauri-apps/api/event';
 import clsx from 'clsx';
 
 interface ImageNodeData {
@@ -27,6 +29,7 @@ type ImageNodeProps = NodeProps & {
 export function ImageNode({ data, selected, id }: ImageNodeProps) {
   const { setNodes } = useReactFlow();
   const [imageSrc, setImageSrc] = useState<string>('');
+  const [isDragOver, setIsDragOver] = useState(false);
 
   const showHeader = data.showHeader ?? true;
   const objectFit = data.objectFit ?? 'contain';
@@ -47,11 +50,104 @@ export function ImageNode({ data, selected, id }: ImageNodeProps) {
     }
   }, [data.imagePath]);
 
+  // Update image path in node data
+  const updateImagePath = useCallback((path: string) => {
+    setNodes((nodes) =>
+      nodes.map((n) => {
+        if (n.id === id) {
+          return { ...n, data: { ...n.data, imagePath: path } };
+        }
+        return n;
+      })
+    );
+  }, [id, setNodes]);
+
+  // Handle file picker
+  const handlePickImage = async () => {
+    try {
+      const file = await open({
+        multiple: false,
+        filters: [{
+          name: 'Images',
+          extensions: ['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'svg']
+        }]
+      });
+      if (file) {
+        updateImagePath(file);
+      }
+    } catch (err) {
+      console.error('Failed to pick image:', err);
+    }
+  };
+
+  // Handle drag and drop
+  const handleDragOver = (e: React.DragEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDragOver(true);
+  };
+
+  const handleDragLeave = (e: React.DragEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDragOver(false);
+  };
+
+  const handleDrop = (e: React.DragEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDragOver(false);
+    
+    const files = e.dataTransfer.files;
+    if (files.length > 0) {
+      const file = files[0];
+      // Check if it's an image
+      if (file.type.startsWith('image/')) {
+        // For files dropped from outside, we need to use the path
+        // In Tauri, dropped files have a path property
+        const filePath = (file as any).path;
+        if (filePath) {
+          updateImagePath(filePath);
+        } else {
+          // Fallback: read as data URL for browser-based drops
+          const reader = new FileReader();
+          reader.onload = (event) => {
+            if (event.target?.result) {
+              updateImagePath(event.target.result as string);
+            }
+          };
+          reader.readAsDataURL(file);
+        }
+      }
+    }
+  };
+
+  // Listen for Tauri file drop events when this node is selected
+  useEffect(() => {
+    if (!selected) return;
+
+    const unlisten = listen<{ paths: string[] }>('tauri://drag-drop', (event) => {
+      const paths = event.payload.paths;
+      if (paths && paths.length > 0) {
+        const path = paths[0];
+        // Check if it's an image file
+        const ext = path.toLowerCase().split('.').pop();
+        if (['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'svg'].includes(ext || '')) {
+          updateImagePath(path);
+        }
+      }
+    });
+
+    return () => {
+      unlisten.then(fn => fn());
+    };
+  }, [selected, updateImagePath]);
+
   const bgColor = data.backgroundColor || '#1e1e1e';
   
   const nodeStyle: React.CSSProperties = {
-    borderColor: data.borderColor || '#333',
-    borderWidth: data.borderWidth ?? 1,
+    borderColor: isDragOver ? '#22c55e' : (data.borderColor || '#333'),
+    borderWidth: isDragOver ? 2 : (data.borderWidth ?? 1),
     borderStyle: (data.borderStyle as React.CSSProperties['borderStyle']) || 'solid',
     backgroundColor: bgColor,
     borderRadius: data.borderRadius ?? 8,
@@ -88,8 +184,11 @@ export function ImageNode({ data, selected, id }: ImageNodeProps) {
       />
       
       <div 
-        className={clsx("image-node", selected && "selected")} 
+        className={clsx("image-node", selected && "selected", isDragOver && "ring-2 ring-green-500")} 
         style={nodeStyle}
+        onDragOver={handleDragOver}
+        onDragLeave={handleDragLeave}
+        onDrop={handleDrop}
       >
         {showHeader && (
           <div 
@@ -122,9 +221,18 @@ export function ImageNode({ data, selected, id }: ImageNodeProps) {
               }}
             />
           ) : (
-            <div className="flex flex-col items-center justify-center text-zinc-500 p-4">
+            <div 
+              className={clsx(
+                "flex flex-col items-center justify-center p-4 rounded-lg border-2 border-dashed cursor-pointer transition-colors",
+                isDragOver ? "border-green-500 bg-green-500/10" : "border-zinc-600 hover:border-zinc-500"
+              )}
+              onClick={handlePickImage}
+            >
               <span className="text-3xl mb-2">🖼</span>
-              <span className="text-xs text-center">No image set.<br/>Use properties panel to add image.</span>
+              <span className="text-xs text-center text-zinc-400">
+                Drop image here<br/>
+                or click to browse
+              </span>
             </div>
           )}
         </div>
